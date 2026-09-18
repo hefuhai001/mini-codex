@@ -5,15 +5,9 @@ import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import SidePanel, { type PanelTab, type PanelTabKind } from "./components/SidePanel";
 import SettingsDialog from "./components/SettingsDialog";
-import {
-  AlertIcon,
-  FolderIcon,
-  GearIcon,
-  PanelRightIcon,
-  SparkIcon,
-} from "./components/Icons";
+import EmptyState from "./components/EmptyState";
+import { AlertIcon, PanelRightIcon } from "./components/Icons";
 import { useChat } from "./hooks/useChat";
-import { SUGGESTIONS } from "./data";
 import {
   defaultSettings,
   isDesktop,
@@ -258,68 +252,13 @@ export default function App() {
         </header>
 
         {isEmpty ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-8">
-            <div className="flex flex-col items-center gap-2">
-              <span className="grid size-9 place-items-center rounded-xl border border-line bg-panel text-muted">
-                <SparkIcon className="size-4.5" />
-              </span>
-              <h2 className="text-[17px] font-medium">今天想让 Codex 做什么？</h2>
-              <p className="max-w-md text-center text-[12.5px] text-muted">
-                描述一个任务，或拖入截图、日志文件。对话会实时流式返回并记录在本地方案里。
-              </p>
-            </div>
-
-            {needsSetup && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="flex w-full max-w-2xl items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 px-4 py-3 text-left transition hover:bg-brand/10"
-              >
-                <GearIcon className="size-4 shrink-0 text-brand" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] text-fg">还没有配置模型厂商</span>
-                  <span className="mt-0.5 block text-[11px] text-dim">
-                    填入厂商地址、API Key 和模型名后即可开始对话
-                  </span>
-                </span>
-                <span className="shrink-0 text-[11.5px] text-brand">去设置</span>
-              </button>
-            )}
-
-            {!needsSetup && !settings.workspacePath && (
-              <button
-                type="button"
-                onClick={pickWorkspace}
-                className="flex w-full max-w-2xl items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-left transition hover:border-line2 hover:bg-panel2"
-              >
-                <FolderIcon className="size-4 shrink-0 text-brand" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] text-fg">选择一个工作空间</span>
-                  <span className="mt-0.5 block text-[11px] text-dim">
-                    选定本地目录后，Codex 才能读取、修改文件并执行命令；不选也能正常聊天
-                  </span>
-                </span>
-                <span className="shrink-0 text-[11.5px] text-brand">去选择</span>
-              </button>
-            )}
-
-            <ul className="grid w-full max-w-2xl grid-cols-2 gap-2">
-              {SUGGESTIONS.map((item) => (
-                <li key={item.title}>
-                  <button
-                    type="button"
-                    onClick={() => chat.send({ text: item.prompt, attachments: [] })}
-                    className="h-full w-full rounded-xl border border-line bg-panel px-3.5 py-3 text-left transition hover:border-line2 hover:bg-panel2"
-                  >
-                    <span className="block text-[12.5px] text-fg">{item.title}</span>
-                    <span className="mt-1 block text-[11px] leading-relaxed text-dim">
-                      {item.hint}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <EmptyState
+            needsSetup={needsSetup}
+            workspacePath={settings.workspacePath}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onPickWorkspace={pickWorkspace}
+            onRunTask={(prompt) => chat.send({ text: prompt, attachments: [] })}
+          />
         ) : (
           <MessageList
             conversationId={chat.activeId}
