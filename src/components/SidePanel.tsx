@@ -50,11 +50,30 @@ const WIDTH_STORAGE_KEY = "codex.sidePanelWidth";
 const DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 900;
-/** 主区域至少要留下的宽度，防止面板被拖到把对话区挤没 */
+/** 中间对话区至少要留下的宽度，防止面板被拖到把对话区挤没 */
 const MIN_MAIN_WIDTH = 360;
+/** 量不到左侧占用宽度时的兜底值，与 Sidebar 的 w-[264px] 保持一致 */
+const FALLBACK_LEFT_WIDTH = 264;
 
-function clampWidth(value: number): number {
-  const maxByViewport = Math.max(MIN_WIDTH, window.innerWidth - MIN_MAIN_WIDTH);
+/**
+ * 测量面板左侧被其它区域（会话栏）占用的宽度。
+ * 面板前面紧邻的就是中间对话区 <main>，它的左边界正好等于左侧占用宽度；
+ * 这样写能跟着 Sidebar 的宽度自动变化，而不是把 264 写死在上限公式里。
+ */
+function measureLeftWidth(panel: HTMLElement | null): number {
+  const main = panel?.previousElementSibling as HTMLElement | null | undefined;
+  const left = main?.getBoundingClientRect().left ?? 0;
+  return left > 0 ? left : FALLBACK_LEFT_WIDTH;
+}
+
+/**
+ * 约束面板宽度。
+ * 上限 = 视口宽度 - 左侧会话栏 - 对话区最小宽度，
+ * 只扣掉 MIN_MAIN_WIDTH 是不够的：左侧会话栏同样会挤占中间区域。
+ */
+function clampWidth(value: number, panel: HTMLElement | null = null): number {
+  const available = window.innerWidth - measureLeftWidth(panel) - MIN_MAIN_WIDTH;
+  const maxByViewport = Math.max(MIN_WIDTH, available);
   return Math.round(Math.min(Math.max(value, MIN_WIDTH), Math.min(MAX_WIDTH, maxByViewport)));
 }
 
@@ -68,7 +87,8 @@ function readStoredWidth(): number {
   } catch {
     /* localStorage 不可用时用默认值 */
   }
-  return DEFAULT_WIDTH;
+  // 默认宽度同样要过一遍约束，否则窄窗口下开屏就可能超出上限
+  return clampWidth(DEFAULT_WIDTH);
 }
 
 function storeWidth(value: number) {
@@ -135,7 +155,7 @@ export default function SidePanel({
   // 窗口变窄时把宽度收回到合法范围
   useEffect(() => {
     function handleWindowResize() {
-      const next = clampWidth(widthRef.current);
+      const next = clampWidth(widthRef.current, asideRef.current);
       if (next !== widthRef.current) setWidth(next);
     }
     window.addEventListener("resize", handleWindowResize);
@@ -155,7 +175,7 @@ export default function SidePanel({
 
   const moveResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (liveWidth.current === null) return;
-    const next = clampWidth(window.innerWidth - event.clientX);
+    const next = clampWidth(window.innerWidth - event.clientX, asideRef.current);
     liveWidth.current = next;
     // 直接写 DOM：拖动过程中完全不触发 React 重渲染
     if (asideRef.current) asideRef.current.style.width = `${next}px`;
@@ -174,9 +194,10 @@ export default function SidePanel({
   }, []);
 
   const resetWidth = useCallback(() => {
-    setWidth(DEFAULT_WIDTH);
-    storeWidth(DEFAULT_WIDTH);
-    if (asideRef.current) asideRef.current.style.width = `${DEFAULT_WIDTH}px`;
+    const next = clampWidth(DEFAULT_WIDTH, asideRef.current);
+    setWidth(next);
+    storeWidth(next);
+    if (asideRef.current) asideRef.current.style.width = `${next}px`;
   }, []);
 
   const openTab = useCallback(
