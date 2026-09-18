@@ -1,0 +1,27 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="128" y1="96" x2="896" y2="928" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a6b0ff" />
+      <stop offset="0.48" stop-color="#7c8cff" />
+      <stop offset="1" stop-color="#4f59df" />
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect width="1024" height="1024" rx="232" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect width="1024" height="1024" fill="url(#bg)" />
+  </g>
+
+  <g stroke="#ffffff" stroke-width="84" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M314 372 L462 512 L314 652" />
+    <path d="M544 652 H710" />
+  </g>
+
+  <path
+    d="M782 208 Q791 291 874 300 Q791 309 782 392 Q773 309 690 300 Q773 291 782 208 Z"
+    fill="#ffffff"
+    fill-opacity="0.92"
+  />
+</svg>
