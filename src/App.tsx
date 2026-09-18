@@ -92,6 +92,16 @@ export default function App() {
     [settings],
   );
 
+  /** 切换 Agent / Plan / 只读模式，立即生效 */
+  const changeMode = useCallback(
+    (mode: string) => {
+      const next = { ...settings, mode };
+      setSettings(next);
+      saveSettings(next).catch((error) => setNotice(`保存失败：${String(error)}`));
+    },
+    [settings],
+  );
+
   const handleOpenConfigFile = useCallback(async () => {
     if (!isDesktop()) {
       setNotice("浏览器预览模式下没有本地数据目录，请在桌面端使用");
@@ -283,6 +293,8 @@ export default function App() {
           workspace={settings.workspacePath}
           onPickWorkspace={pickWorkspace}
           onClearWorkspace={clearWorkspace}
+          mode={settings.mode}
+          onModeChange={changeMode}
         />
       </main>
 

@@ -26,7 +26,7 @@ pub struct ReadResult {
     pub binary: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     pub path: String,
@@ -58,7 +58,7 @@ fn unified_diff(relative: &str, old: &str, new: &str) -> (String, usize, usize) 
     (text, added, removed)
 }
 
-fn list_dir_sync(workspace: &str, path: Option<&str>) -> Result<Vec<DirEntry>, String> {
+pub(crate) fn list_dir_sync(workspace: &str, path: Option<&str>) -> Result<Vec<DirEntry>, String> {
     let root = workspace::canonical_root(workspace)?;
     let target = match path {
         Some(rel) => workspace::resolve(&root, rel)?,
@@ -98,7 +98,7 @@ fn list_dir_sync(workspace: &str, path: Option<&str>) -> Result<Vec<DirEntry>, S
     Ok(entries)
 }
 
-fn read_file_sync(
+pub(crate) fn read_file_sync(
     workspace: &str,
     path: &str,
     offset: Option<usize>,
@@ -151,7 +151,7 @@ fn read_file_sync(
     })
 }
 
-fn write_file_sync(workspace: &str, path: &str, content: &str) -> Result<FileChange, String> {
+pub(crate) fn write_file_sync(workspace: &str, path: &str, content: &str) -> Result<FileChange, String> {
     let root = workspace::canonical_root(workspace)?;
     let full = workspace::resolve(&root, path)?;
 
@@ -184,7 +184,7 @@ fn write_file_sync(workspace: &str, path: &str, content: &str) -> Result<FileCha
     })
 }
 
-fn edit_file_sync(
+pub(crate) fn edit_file_sync(
     workspace: &str,
     path: &str,
     old_string: &str,

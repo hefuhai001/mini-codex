@@ -17,19 +17,19 @@ pub struct ChatState {
 }
 
 impl ChatState {
-    fn reset(&self, id: &str) {
+    pub(crate) fn reset(&self, id: &str) {
         if let Ok(mut set) = self.cancelled.lock() {
             set.remove(id);
         }
     }
 
-    fn mark(&self, id: &str) {
+    pub(crate) fn mark(&self, id: &str) {
         if let Ok(mut set) = self.cancelled.lock() {
             set.insert(id.to_string());
         }
     }
 
-    fn is_cancelled(&self, id: &str) -> bool {
+    pub(crate) fn is_cancelled(&self, id: &str) -> bool {
         self.cancelled
             .lock()
             .map(|set| set.contains(id))
@@ -132,18 +132,17 @@ fn build_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("创建 HTTP 客户端失败：{e}"))
 }
 
-fn build_messages(request: &ChatRequest) -> Result<Vec<Value>, String> {
-    let mut messages: Vec<Value> = Vec::with_capacity(request.messages.len() + 1);
-    if let Some(system) = request
-        .system_prompt
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+/// 把「可选的 system 前缀 + 对话历史」转成厂商需要的 OpenAI 消息格式。
+///
+/// 单轮对话（`chat_stream`）和 ReAct 循环（`agent`）都走这里，
+/// 保证两条链路发出的消息结构完全一致（尤其是 tool / tool_calls 的字段）。
+pub(crate) fn build_turns(system: Option<&str>, turns: &[ChatTurn]) -> Result<Vec<Value>, String> {
+    let mut messages: Vec<Value> = Vec::with_capacity(turns.len() + 1);
+    if let Some(system) = system.map(str::trim).filter(|s| !s.is_empty()) {
         messages.push(json!({ "role": "system", "content": system }));
     }
 
-    for (index, turn) in request.messages.iter().enumerate() {
+    for (index, turn) in turns.iter().enumerate() {
         let text = turn.content.clone().unwrap_or_default();
         let mut message = Map::new();
         message.insert("role".into(), json!(turn.role));
@@ -190,6 +189,10 @@ fn build_messages(request: &ChatRequest) -> Result<Vec<Value>, String> {
     }
 
     Ok(messages)
+}
+
+fn build_messages(request: &ChatRequest) -> Result<Vec<Value>, String> {
+    build_turns(request.system_prompt.as_deref(), &request.messages)
 }
 
 /// 把 tools 塞进请求体，没有就用普通对话模式

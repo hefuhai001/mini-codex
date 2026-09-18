@@ -121,7 +121,7 @@ fn build_shell_command(kind: ShellKind, command: &str, work_dir: &Path) -> std::
     cmd
 }
 
-fn run_command_sync(
+pub(crate) fn run_command_sync(
     workspace: &str,
     command: &str,
     cwd: Option<&str>,

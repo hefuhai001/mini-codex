@@ -1,24 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, summarize, uid } from "../utils";
 import {
+  agentRun,
   cancelChat,
-  chatStream,
   clearChatStore,
   loadChatStore,
   saveChatStore,
   type AppSettings,
   type ChatTurn,
-  type LlmToolCall,
 } from "../lib/api";
-import { TOOL_SCHEMAS, executeTool } from "../lib/tools";
 import { buildSnapshot, reviveSnapshot } from "../lib/storage";
 import type { Attachment, ChatMessage, Conversation, SendPayload, ToolRun } from "../types";
-
-/** 一次流式请求的结果 */
-type StreamOutcome = {
-  text: string;
-  toolCalls: LlmToolCall[];
-};
 
 /** 把附件信息拼进文本，便于非多模态模型也能知道用户传了什么 */
 function decorate(message: ChatMessage): string {
@@ -74,44 +66,25 @@ function toApiMessages(messages: ChatMessage[]): ChatTurn[] {
   return turns;
 }
 
-function toToolRun(call: LlmToolCall): ToolRun {
+/** 由后端的 toolStart 事件构造 UI 上的工具卡片 */
+function toToolRun(callId: string, name: string, rawArguments: string): ToolRun {
   let args: Record<string, unknown> = {};
   try {
-    const parsed: unknown = JSON.parse(call.arguments || "{}");
+    const parsed: unknown = JSON.parse(rawArguments || "{}");
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       args = parsed as Record<string, unknown>;
     }
   } catch {
-    /* 参数不是合法 JSON，按空对象处理，执行时会报缺参数 */
+    /* 参数不是合法 JSON，按空对象处理，界面上仍然展示原始字符串 */
   }
   return {
-    id: call.id,
-    name: call.name,
+    id: callId,
+    name,
     args,
-    rawArguments: call.arguments || "{}",
-    status: "pending",
+    rawArguments: rawArguments || "{}",
+    status: "running",
     startedAt: Date.now(),
   };
-}
-
-function buildSystemPrompt(settings: AppSettings): string | null {
-  const parts: string[] = [];
-  if (settings.systemPrompt.trim()) parts.push(settings.systemPrompt.trim());
-
-  if (settings.workspacePath) {
-    parts.push(
-      [
-        `当前工作空间根目录：${settings.workspacePath}`,
-        "你可以调用工具来读取/写入文件、搜索代码和执行命令。",
-        "所有路径都必须相对于工作空间根目录（例如 src/App.tsx），不要使用绝对路径。",
-        "修改已有文件优先用 edit_file，并保证 old_string 与文件原文逐字符一致；新建文件用 write_file。",
-        "动手前先用 list_dir / read_file / grep 确认现状，不要凭空猜测文件内容。",
-        "完成后用简短的中文说明你改了什么、为什么这么改。",
-      ].join("\n"),
-    );
-  }
-
-  return parts.length ? parts.join("\n\n") : null;
 }
 
 /** 写盘防抖间隔：流式输出时每来一个增量都会改 conversations，不能每次都落盘 */
@@ -248,95 +221,13 @@ export function useChat(
     [patch],
   );
 
-  /** 跑一次流式请求，把正文写进消息，并返回这一轮的工具调用 */
-  const streamOnce = useCallback(
-    (
-      conversationId: string,
-      replyId: string,
-      messages: ChatTurn[],
-    ): Promise<StreamOutcome> => {
-      const { provider: current, settings: current_settings } = latest.current;
-
-      return new Promise<StreamOutcome>((resolve) => {
-        if (!current) {
-          resolve({ text: "", toolCalls: [] });
-          return;
-        }
-
-        let text = "";
-        const toolCalls: LlmToolCall[] = [];
-        let settled = false;
-
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          resolve({ text, toolCalls });
-        };
-
-        const requestId = uid("req");
-        runningRequests.current[conversationId] = requestId;
-
-        void chatStream(
-          {
-            requestId,
-            provider: current,
-            model: current_settings.activeModel,
-            messages,
-            temperature: current_settings.temperature,
-            maxTokens: current_settings.maxTokens,
-            systemPrompt: buildSystemPrompt(current_settings),
-            stream: current_settings.stream,
-            tools: current_settings.workspacePath ? [...TOOL_SCHEMAS] : undefined,
-          },
-          (event) => {
-            switch (event.type) {
-              case "delta":
-                text += event.text;
-                updateMessage(conversationId, replyId, (m) => ({
-                  ...m,
-                  content: m.content + event.text,
-                }));
-                break;
-
-              case "reasoning":
-                updateMessage(conversationId, replyId, (m) => ({
-                  ...m,
-                  reasoning: (m.reasoning ?? "") + event.text,
-                }));
-                break;
-
-              case "toolCalls":
-                toolCalls.push(...event.calls);
-                break;
-
-              case "error":
-                updateMessage(conversationId, replyId, (m) =>
-                  m.streaming
-                    ? {
-                        ...m,
-                        streaming: false,
-                        tone: "error",
-                        content: m.content || `请求失败：${event.message}`,
-                      }
-                    : m,
-                );
-                finish();
-                break;
-
-              case "done":
-                finish();
-                break;
-            }
-          },
-        ).then(finish);
-      });
-    },
-    [updateMessage],
-  );
-
   /**
-   * Agent 主循环：
-   * 请求 → 若模型要求调用工具就执行 → 把结果回灌 → 再请求，直到模型给出最终回答或达到轮次上限。
+   * 发起一次任务执行。
+   *
+   * 「请求模型 → 执行工具 → 回灌 → 再请求」的循环现在跑在后端（ReAct），
+   * 前端只消费事件流：每个 step 事件开一条新的 assistant 消息，
+   * delta / reasoning 落在该消息上，toolStart / toolEnd 挂成工具卡片。
+   * 这样长任务不会因为界面卡顿而中断，历史重放规则也和以前一致。
    */
   const runAgent = useCallback(
     async (conversationId: string, history: ChatTurn[]) => {
@@ -346,109 +237,185 @@ export function useChat(
         onRequireConfig();
         return;
       }
-
-      const toolsEnabled = Boolean(current.workspacePath);
-      const maxTurns = Math.min(Math.max(current.maxTurns || 12, 1), 40);
-      const messages: ChatTurn[] = [...history];
+      if (!current.activeModel.trim()) {
+        noticeRef.current("还没有选择模型，请先在设置里选一个。");
+        return;
+      }
 
       setGeneratingId(conversationId);
 
-      for (let turn = 0; turn < maxTurns; turn += 1) {
-        const replyId = uid("a");
+      const requestId = uid("req");
+      runningRequests.current[conversationId] = requestId;
 
-        patch(conversationId, (c) => ({
-          ...c,
-          messages: [
-            ...c.messages,
-            { id: replyId, role: "assistant", content: "", createdAt: Date.now(), streaming: true },
-          ],
-        }));
+      /** 当前这一轮的 assistant 消息 id；step 事件会把它换掉 */
+      let currentReplyId: string | null = null;
+      const toolStartedAt = new Map<string, number>();
 
-        const outcome = await streamOnce(conversationId, replyId, messages);
-        const runs = outcome.toolCalls.map(toToolRun);
-
-        // 收尾本轮消息：关掉流式标记，挂上工具卡片
+      const closeReply = (fallback?: string) => {
+        if (!currentReplyId) return;
+        const id = currentReplyId;
+        currentReplyId = null;
         patch(conversationId, (c) => ({
           ...c,
           updatedAt: Date.now(),
           messages: c.messages.map((m) =>
-            m.id === replyId
+            m.id === id
               ? {
                   ...m,
                   streaming: false,
-                  tools: runs.length ? runs : undefined,
-                  content: m.content || (runs.length ? "" : "(模型没有返回内容)"),
+                  content: m.content || fallback || (m.tools?.length ? "" : "(模型没有返回内容)"),
                 }
               : m,
           ),
         }));
+      };
 
-        // 用户中途点了停止：本轮消息已经收尾，直接退出，不再发起下一轮
-        if (latest.current.generatingId !== conversationId) {
-          delete runningRequests.current[conversationId];
-          return;
-        }
+      await agentRun(
+        {
+          requestId,
+          provider: currentProvider,
+          model: current.activeModel,
+          messages: history,
+          temperature: current.temperature,
+          maxTokens: current.maxTokens,
+          systemPrompt: current.systemPrompt.trim() || null,
+          stream: current.stream,
+          mode: current.mode || "agent",
+          maxTurns: Math.min(Math.max(current.maxTurns || 12, 1), 40),
+          workspace: current.workspacePath,
+          shell: current.shell,
+        },
+        (event) => {
+          switch (event.type) {
+            // 新的一轮：把上一条收尾，再开一条新消息
+            case "step": {
+              closeReply();
+              const id = uid("a");
+              currentReplyId = id;
+              patch(conversationId, (c) => ({
+                ...c,
+                updatedAt: Date.now(),
+                messages: [
+                  ...c.messages,
+                  {
+                    id,
+                    role: "assistant",
+                    content: "",
+                    createdAt: Date.now(),
+                    streaming: true,
+                  },
+                ],
+              }));
+              break;
+            }
 
-        // 没有工具调用 → 模型给出最终回答，结束
-        if (runs.length === 0) {
-          break;
-        }
+            case "delta":
+              if (!currentReplyId) break;
+              updateMessage(conversationId, currentReplyId, (m) => ({
+                ...m,
+                content: m.content + event.text,
+              }));
+              break;
 
-        messages.push({
-          role: "assistant",
-          content: outcome.text.trim() || null,
-          toolCalls: outcome.toolCalls.map((call) => ({
-            id: call.id,
-            type: "function",
-            function: { name: call.name, arguments: call.arguments },
-          })),
-        });
+            case "reasoning":
+              if (!currentReplyId) break;
+              updateMessage(conversationId, currentReplyId, (m) => ({
+                ...m,
+                reasoning: (m.reasoning ?? "") + event.text,
+              }));
+              break;
 
-        for (const run of runs) {
-          // 停止后剩下的工具不再执行，保留 pending 状态让用户看得见
-          if (latest.current.generatingId !== conversationId) break;
+            case "toolStart": {
+              if (!currentReplyId) break;
+              toolStartedAt.set(event.callId, Date.now());
+              const run = toToolRun(event.callId, event.name, event.args);
+              updateMessage(conversationId, currentReplyId, (m) => ({
+                ...m,
+                tools: [...(m.tools ?? []), run],
+              }));
+              break;
+            }
 
-          updateTool(conversationId, replyId, run.id, {
-            status: "running",
-            startedAt: Date.now(),
-          });
+            case "toolEnd": {
+              if (!currentReplyId) break;
+              const startedAt = toolStartedAt.get(event.callId);
+              updateTool(conversationId, currentReplyId, event.callId, {
+                status: event.status === "done" ? "done" : "error",
+                output: event.output,
+                error: event.error,
+                change: event.change,
+                durationMs: startedAt ? Date.now() - startedAt : undefined,
+              });
+              break;
+            }
 
-          const result = toolsEnabled
-            ? await executeTool(run.name, run.args, current.workspacePath, current.shell)
-            : { output: "当前没有选择工作空间，无法执行文件或命令类工具。", error: "未选择工作空间" };
+            case "notice":
+              patch(conversationId, (c) => ({
+                ...c,
+                updatedAt: Date.now(),
+                messages: [
+                  ...c.messages,
+                  {
+                    id: uid("a"),
+                    role: "assistant",
+                    content: event.text,
+                    createdAt: Date.now(),
+                    tone: "note",
+                  },
+                ],
+              }));
+              break;
 
-          updateTool(conversationId, replyId, run.id, {
-            status: result.error ? "error" : "done",
-            output: result.output,
-            error: result.error,
-            change: result.change,
-            durationMs: Date.now() - run.startedAt,
-          });
+            case "error":
+              if (currentReplyId) {
+                const id = currentReplyId;
+                currentReplyId = null;
+                patch(conversationId, (c) => ({
+                  ...c,
+                  updatedAt: Date.now(),
+                  messages: c.messages.map((m) =>
+                    m.id === id
+                      ? {
+                          ...m,
+                          streaming: false,
+                          tone: "error" as const,
+                          content: m.content || `请求失败：${event.message}`,
+                        }
+                      : m,
+                  ),
+                }));
+              } else {
+                patch(conversationId, (c) => ({
+                  ...c,
+                  updatedAt: Date.now(),
+                  messages: [
+                    ...c.messages,
+                    {
+                      id: uid("a"),
+                      role: "assistant",
+                      content: `请求失败：${event.message}`,
+                      createdAt: Date.now(),
+                      tone: "error",
+                    },
+                  ],
+                }));
+              }
+              break;
 
-          messages.push({ role: "tool", toolCallId: run.id, content: result.output });
-        }
+            case "done":
+              closeReply();
+              break;
+          }
+        },
+      );
 
-        if (turn === maxTurns - 1) {
-          patch(conversationId, (c) => ({
-            ...c,
-            messages: [
-              ...c.messages,
-              {
-                id: uid("a"),
-                role: "assistant",
-                content: `已达到单次提问的工具调用上限（${maxTurns} 轮），先停在这里。可以继续追问让我接着做。`,
-                createdAt: Date.now(),
-                tone: "note",
-              },
-            ],
-          }));
-        }
-      }
+      // 异常路径兜底：别留下一条一直转圈的消息
+      closeReply();
 
       delete runningRequests.current[conversationId];
       setGeneratingId((currentId) => (currentId === conversationId ? null : currentId));
     },
-    [onRequireConfig, patch, streamOnce, updateTool],
+    [onRequireConfig, patch, updateMessage, updateTool],
   );
 
   const send = useCallback(

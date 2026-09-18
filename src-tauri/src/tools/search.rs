@@ -26,7 +26,11 @@ fn should_skip(entry: &DirEntry) -> bool {
         .unwrap_or(false)
 }
 
-fn search_files_sync(workspace: &str, pattern: &str, limit: usize) -> Result<Vec<String>, String> {
+pub(crate) fn search_files_sync(
+    workspace: &str,
+    pattern: &str,
+    limit: usize,
+) -> Result<Vec<String>, String> {
     let root = workspace::canonical_root(workspace)?;
     let matcher = Pattern::new(pattern).map_err(|e| format!("{pattern} 不是合法的 glob：{e}"))?;
 
@@ -66,7 +70,7 @@ fn search_files_sync(workspace: &str, pattern: &str, limit: usize) -> Result<Vec
     Ok(found)
 }
 
-fn grep_sync(
+pub(crate) fn grep_sync(
     workspace: &str,
     pattern: &str,
     path: Option<&str>,

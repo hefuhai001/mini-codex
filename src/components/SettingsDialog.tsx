@@ -35,6 +35,25 @@ const SHELL_OPTIONS = [
   { value: "bash", label: "sh / bash", desc: "Unix shell" },
 ];
 
+/** 三种工作模式，由后端 ReAct 循环按模式裁剪工具集与提示词 */
+const MODE_OPTIONS = [
+  {
+    value: "agent",
+    label: "Agent",
+    desc: "完全自主：可以读写文件、执行命令，直到任务完成",
+  },
+  {
+    value: "plan",
+    label: "Plan",
+    desc: "只调研并给出可执行的计划，不改动任何文件、不执行命令",
+  },
+  {
+    value: "readonly",
+    label: "只读",
+    desc: "只能检索和阅读工作区，不写文件、不执行命令",
+  },
+];
+
 export default function SettingsDialog({ open, settings, onClose, onSave }: Props) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [selectedId, setSelectedId] = useState<string>(GENERAL);
@@ -614,6 +633,33 @@ function GeneralPane({
                 type="button"
                 title={option.desc}
                 onClick={() => onChange((prev) => ({ ...prev, shell: option.value }))}
+                className={`rounded-lg border px-2.5 py-1 text-[11.5px] transition ${
+                  active
+                    ? "border-brand/50 bg-brand/10 text-fg"
+                    : "border-line bg-panel2 text-muted hover:border-line2 hover:text-fg"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <span className="text-[11.5px] text-muted">工作模式</span>
+        <span className="mt-0.5 block text-[10.5px] leading-relaxed text-dim">
+          决定 Agent 能用哪些工具。Plan 和只读模式只暴露检索类工具，后端会直接拒绝写文件与执行命令。
+        </span>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {MODE_OPTIONS.map((option) => {
+            const active = (draft.mode || "agent") === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                title={option.desc}
+                onClick={() => onChange((prev) => ({ ...prev, mode: option.value }))}
                 className={`rounded-lg border px-2.5 py-1 text-[11.5px] transition ${
                   active
                     ? "border-brand/50 bg-brand/10 text-fg"

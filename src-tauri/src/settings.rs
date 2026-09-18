@@ -46,6 +46,9 @@ pub struct Settings {
     /// 终端 / run_command 使用的 shell：auto | powershell | pwsh | cmd | bash
     #[serde(default = "default_shell")]
     pub shell: String,
+    /// Agent 工作模式：agent | plan | readonly
+    #[serde(default = "default_mode")]
+    pub mode: String,
 }
 
 fn default_temperature() -> f32 {
@@ -64,6 +67,10 @@ fn default_shell() -> String {
     "auto".to_string()
 }
 
+fn default_mode() -> String {
+    "agent".to_string()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -77,6 +84,7 @@ impl Default for Settings {
             workspace_path: String::new(),
             max_turns: default_max_turns(),
             shell: default_shell(),
+            mode: default_mode(),
         }
     }
 }

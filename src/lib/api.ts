@@ -23,6 +23,8 @@ export type AppSettings = {
   maxTurns: number;
   /** 终端与 run_command 使用的 shell：auto | powershell | pwsh | cmd | bash */
   shell: string;
+  /** Agent 工作模式：agent | plan | readonly */
+  mode: string;
 };
 
 export const defaultSettings = (): AppSettings => ({
@@ -36,6 +38,7 @@ export const defaultSettings = (): AppSettings => ({
   workspacePath: "",
   maxTurns: 12,
   shell: "auto",
+  mode: "agent",
 });
 
 /**
@@ -426,4 +429,99 @@ export async function wsRunCommand(
 export async function wsShellLabel(shell?: string): Promise<string> {
   if (!isDesktop()) return shell === "cmd" ? "cmd" : "PowerShell";
   return invoke<string>("ws_shell_label", { shell: shell ?? null });
+}
+
+/* ------------------------------ 后端 ReAct Agent ------------------------------ */
+
+/**
+ * 后端 Agent 推来的事件。
+ * 与 ChatEvent 的区别：一次 `agentRun` 会跑完整个
+ * 「请求模型 → 执行工具 → 回灌 → 再请求」循环，所以事件里带上了轮次与工具起止。
+ */
+export type AgentEvent =
+  | { type: "delta"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "step"; turn: number; maxTurns: number; mode: string }
+  | { type: "toolStart"; callId: string; name: string; args: string }
+  | {
+      type: "toolEnd";
+      callId: string;
+      name: string;
+      status: "done" | "error" | "denied";
+      output: string;
+      error?: string;
+      change?: WsFileChange;
+    }
+  | { type: "notice"; text: string }
+  | {
+      type: "done";
+      finishReason: string | null;
+      usage?: unknown;
+      turns: number;
+      stopped: boolean;
+      mode: string;
+    }
+  | { type: "error"; message: string };
+
+/** 启动一次后端 Agent 执行。循环的轮次由后端自己控制。 */
+export type AgentRunRequest = {
+  requestId: string;
+  provider: ProviderConfig;
+  model: string;
+  messages: ChatTurn[];
+  temperature: number | null;
+  maxTokens: number | null;
+  /** 用户自定义提示词，后端会拼接成完整的 ReAct system prompt */
+  systemPrompt: string | null;
+  stream: boolean;
+  /** agent | plan | readonly */
+  mode: string;
+  maxTurns: number;
+  workspace: string;
+  shell: string;
+};
+
+/** 浏览器预览模式下的假事件流，保证界面在没连后端时也能走通 */
+async function mockAgentRun(
+  request: AgentRunRequest,
+  onEvent: (event: AgentEvent) => void,
+): Promise<void> {
+  onEvent({ type: "step", turn: 1, maxTurns: request.maxTurns, mode: request.mode });
+  await mockChatStream(request, (event) => {
+    if (event.type === "delta") onEvent({ type: "delta", text: event.text });
+    else if (event.type === "reasoning") onEvent({ type: "reasoning", text: event.text });
+  });
+  onEvent({
+    type: "done",
+    finishReason: "stop",
+    turns: 1,
+    stopped: false,
+    mode: request.mode,
+  });
+}
+
+export async function agentRun(
+  request: AgentRunRequest,
+  onEvent: (event: AgentEvent) => void,
+): Promise<void> {
+  if (!isDesktop()) {
+    await mockAgentRun(request, onEvent);
+    return;
+  }
+
+  let settled = false;
+  const channel = new Channel<AgentEvent>();
+  channel.onmessage = (event) => {
+    if (event.type === "error" || event.type === "done") settled = true;
+    onEvent(event);
+  };
+
+  try {
+    await invoke("agent_run", { request, onEvent: channel });
+  } catch (error) {
+    // agent_run 失败前已经推过 error 事件，避免重复提示
+    if (!settled) {
+      onEvent({ type: "error", message: String(error) });
+    }
+  }
 }

@@ -19,9 +19,18 @@ type Props = {
   workspace: string;
   onPickWorkspace: () => void;
   onClearWorkspace: () => void;
+  /** Agent 工作模式：agent | plan | readonly */
+  mode: string;
+  onModeChange: (mode: string) => void;
 };
 
-const MODES = ["Agent", "Plan", "只读"] as const;
+/** 点击循环切换。真正的工具裁剪由后端 ReAct 循环完成，这里只负责选模式。 */
+const MODES = [
+  { value: "agent", label: "Agent", hint: "可以读写文件、执行命令，直到任务完成" },
+  { value: "plan", label: "Plan", hint: "只调研并给出执行计划，不改动任何文件" },
+  { value: "readonly", label: "readonly", hint: "只能读取和搜索，不写文件、不执行命令" },
+] as const;
+
 const MAX_ATTACHMENTS = 5;
 const MAX_ROWS_HEIGHT = 200;
 
@@ -38,10 +47,13 @@ export default function Composer({
   workspace,
   onPickWorkspace,
   onClearWorkspace,
+  mode,
+  onModeChange,
 }: Props) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [mode, setMode] = useState<(typeof MODES)[number]>("Agent");
   const [dragging, setDragging] = useState(false);
+
+  const activeMode = MODES.find((item) => item.value === mode) ?? MODES[0];
 
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -164,11 +176,15 @@ export default function Composer({
 
             <button
               type="button"
-              onClick={() => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length])}
+              title={activeMode.hint}
+              onClick={() => {
+                const index = MODES.findIndex((item) => item.value === activeMode.value);
+                onModeChange(MODES[(index + 1) % MODES.length].value);
+              }}
               className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-muted transition hover:bg-elev hover:text-fg"
             >
               <span className="size-1.5 rounded-full bg-brand" />
-              {mode}
+              {activeMode.label}
             </button>
 
             <div className="ml-auto">

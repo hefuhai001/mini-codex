@@ -5,7 +5,9 @@
 //! - `llm`：OpenAI 兼容的流式对话、工具调用、模型列表与连通性测试
 //! - `workspace`：工作区路径沙箱
 //! - `tools`：文件读写、搜索、命令执行等 Agent 工具（下分 fs / search / shell）
+//! - `agent`：后端 ReAct 循环与工作模式（agent / plan / readonly）
 
+mod agent;
 mod llm;
 mod settings;
 mod storage;
@@ -42,6 +44,7 @@ pub fn run() {
             tools::search::ws_grep,
             tools::shell::ws_run_command,
             tools::shell::ws_shell_label,
+            agent::agent_run,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
