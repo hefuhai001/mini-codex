@@ -4,7 +4,7 @@
 //! - `storage`：聊天记录的本地持久化
 //! - `llm`：OpenAI 兼容的流式对话、工具调用、模型列表与连通性测试
 //! - `workspace`：工作区路径沙箱
-//! - `tools`：文件读写、搜索、命令执行等 Agent 工具
+//! - `tools`：文件读写、搜索、命令执行等 Agent 工具（下分 fs / search / shell）
 
 mod llm;
 mod settings;
@@ -34,14 +34,14 @@ pub fn run() {
             llm::list_models,
             llm::test_provider,
             tools::ws_info,
-            tools::ws_list_dir,
-            tools::ws_read_file,
-            tools::ws_write_file,
-            tools::ws_edit_file,
-            tools::ws_search_files,
-            tools::ws_grep,
-            tools::ws_run_command,
-            tools::ws_shell_label,
+            tools::fs::ws_list_dir,
+            tools::fs::ws_read_file,
+            tools::fs::ws_write_file,
+            tools::fs::ws_edit_file,
+            tools::search::ws_search_files,
+            tools::search::ws_grep,
+            tools::shell::ws_run_command,
+            tools::shell::ws_shell_label,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
