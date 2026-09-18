@@ -9,7 +9,7 @@
     <script>
       // 在样式表加载前就定好主题，避免白天模式下启动瞬间闪黑
       (function () {
-        var theme = "dark";
+        var theme = "light";
         try {
           var saved = localStorage.getItem("codex.theme");
           if (saved === "light" || saved === "dark") theme = saved;
@@ -26,12 +26,13 @@
       html,
       body {
         margin: 0;
-        background: #0e0e10;
+        /* 首次启动默认白天模式，基础底色跟着换成白，避免加载瞬间闪黑 */
+        background: #ffffff;
       }
 
-      html[data-theme="light"],
-      html[data-theme="light"] body {
-        background: #ffffff;
+      html[data-theme="dark"],
+      html[data-theme="dark"] body {
+        background: #0e0e10;
       }
     </style>
   </head>

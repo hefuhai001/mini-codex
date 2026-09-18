@@ -28,7 +28,7 @@ function readStoredTheme(): Theme {
   } catch {
     /* localStorage 不可用时用默认值 */
   }
-  return "dark";
+  return "light";
 }
 
 /**
