@@ -28,7 +28,7 @@ type Props = {
 const MODES = [
   { value: "agent", label: "Agent", hint: "可以读写文件、执行命令，直到任务完成" },
   { value: "plan", label: "Plan", hint: "只调研并给出执行计划，不改动任何文件" },
-  { value: "readonly", label: "readonly", hint: "只能读取和搜索，不写文件、不执行命令" },
+  { value: "readonly", label: "ReadOnly", hint: "只能读取和搜索，不写文件、不执行命令" },
 ] as const;
 
 const MAX_ATTACHMENTS = 5;
