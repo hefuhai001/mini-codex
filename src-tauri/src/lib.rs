@@ -24,6 +24,7 @@ pub fn run() {
             settings::load_settings,
             settings::save_settings,
             settings::settings_file_path,
+            settings::open_data_dir,
             storage::load_chat_store,
             storage::save_chat_store,
             storage::clear_chat_store,

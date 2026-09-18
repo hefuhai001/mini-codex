@@ -122,6 +122,15 @@ export async function settingsFilePath(): Promise<string> {
   return invoke<string>("settings_file_path");
 }
 
+/**
+ * 在系统文件管理器中打开应用数据目录。
+ * 目录不存在时由后端补建，避免“path doesn't exist”。
+ */
+export async function openDataDir(): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke("open_data_dir");
+}
+
 /* ------------------------------ 聊天记录 ------------------------------ */
 
 const CHAT_STORAGE_KEY = "codex.conversations";

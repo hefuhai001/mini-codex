@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { open } from "@tauri-apps/plugin-dialog";
 import Sidebar from "./components/Sidebar";
 import MessageList from "./components/MessageList";
@@ -20,7 +19,7 @@ import {
   isDesktop,
   loadSettings,
   saveSettings,
-  settingsFilePath,
+  openDataDir,
   type AppSettings,
 } from "./lib/api";
 import { uid } from "./utils";
@@ -100,13 +99,12 @@ export default function App() {
   );
 
   const handleOpenConfigFile = useCallback(async () => {
+    if (!isDesktop()) {
+      setNotice("浏览器预览模式下没有本地数据目录，请在桌面端使用");
+      return;
+    }
     try {
-      const path = await settingsFilePath();
-      if (isDesktop()) {
-        await revealItemInDir(path);
-      } else {
-        setNotice(path);
-      }
+      await openDataDir();
     } catch (error) {
       setNotice(`打开失败：${String(error)}`);
     }

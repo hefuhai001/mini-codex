@@ -118,3 +118,21 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
 pub fn settings_file_path(app: AppHandle) -> Result<String, String> {
     Ok(settings_path(&app)?.to_string_lossy().to_string())
 }
+
+/// 在系统文件管理器里打开应用数据目录（settings.json 与 conversations.json 所在目录）。
+///
+/// 该目录在用户从未保存过配置时并不存在，若直接交给文件管理器会报 “path doesn't exist”，
+/// 所以这里先按需补建目录，再打开它本身（而不是打开某个文件）。
+#[tauri::command]
+pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("无法定位数据目录：{e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| format!("打开数据目录失败：{e}"))
+}
