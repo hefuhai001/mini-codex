@@ -1,0 +1,120 @@
+use std::fs;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+/// 一个模型厂商。任何兼容 OpenAI Chat Completions 协议的端点都能用。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provider {
+    pub id: String,
+    /// 展示名，例如 "DeepSeek"
+    pub name: String,
+    /// 形如 https://api.deepseek.com/v1
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    /// 用户维护的模型名列表
+    #[serde(default)]
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    #[serde(default)]
+    pub providers: Vec<Provider>,
+    #[serde(default)]
+    pub active_provider_id: String,
+    #[serde(default)]
+    pub active_model: String,
+    #[serde(default = "default_temperature")]
+    pub temperature: f32,
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
+    #[serde(default)]
+    pub system_prompt: String,
+    #[serde(default = "default_true")]
+    pub stream: bool,
+    /// 当前选中的工作空间根目录（绝对路径）
+    #[serde(default)]
+    pub workspace_path: String,
+    /// Agent 单次提问最多执行多少轮工具调用
+    #[serde(default = "default_max_turns")]
+    pub max_turns: u32,
+    /// 终端 / run_command 使用的 shell：auto | powershell | pwsh | cmd | bash
+    #[serde(default = "default_shell")]
+    pub shell: String,
+}
+
+fn default_temperature() -> f32 {
+    0.7
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_max_turns() -> u32 {
+    12
+}
+
+fn default_shell() -> String {
+    "auto".to_string()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            providers: Vec::new(),
+            active_provider_id: String::new(),
+            active_model: String::new(),
+            temperature: default_temperature(),
+            max_tokens: None,
+            system_prompt: String::new(),
+            stream: true,
+            workspace_path: String::new(),
+            max_turns: default_max_turns(),
+            shell: default_shell(),
+        }
+    }
+}
+
+fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("无法定位配置目录：{e}"))?;
+    Ok(dir.join("settings.json"))
+}
+
+#[tauri::command]
+pub fn load_settings(app: AppHandle) -> Result<Settings, String> {
+    let path = settings_path(&app)?;
+    if !path.exists() {
+        return Ok(Settings::default());
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| format!("读取配置失败：{e}"))?;
+    if raw.trim().is_empty() {
+        return Ok(Settings::default());
+    }
+    serde_json::from_str(&raw).map_err(|e| format!("配置文件格式有误：{e}"))
+}
+
+#[tauri::command]
+pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+    let path = settings_path(&app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败：{e}"))?;
+    }
+    let raw = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    fs::write(&path, raw).map_err(|e| format!("写入配置失败：{e}"))?;
+    Ok(())
+}
+
+/// 返回配置文件绝对路径，方便用户在界面里直接打开查看
+#[tauri::command]
+pub fn settings_file_path(app: AppHandle) -> Result<String, String> {
+    Ok(settings_path(&app)?.to_string_lossy().to_string())
+}

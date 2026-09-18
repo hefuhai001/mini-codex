@@ -1,0 +1,420 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export type ProviderConfig = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  models: string[];
+};
+
+export type AppSettings = {
+  providers: ProviderConfig[];
+  activeProviderId: string;
+  activeModel: string;
+  temperature: number;
+  maxTokens: number | null;
+  systemPrompt: string;
+  /** 关闭后改用一次性请求，兼容不支持 SSE 的厂商 */
+  stream: boolean;
+  /** 当前工作空间根目录，空字符串表示未选择 */
+  workspacePath: string;
+  /** Agent 单次提问最多执行多少轮工具调用 */
+  maxTurns: number;
+  /** 终端与 run_command 使用的 shell：auto | powershell | pwsh | cmd | bash */
+  shell: string;
+};
+
+export const defaultSettings = (): AppSettings => ({
+  providers: [],
+  activeProviderId: "",
+  activeModel: "",
+  temperature: 0.7,
+  maxTokens: null,
+  systemPrompt: "",
+  stream: true,
+  workspacePath: "",
+  maxTurns: 12,
+  shell: "auto",
+});
+
+/**
+ * 发给后端的对话轮次。
+ * 注意字段用 camelCase —— Rust 侧 ChatTurn 是 `rename_all = "camelCase"`，
+ * 写成 snake_case 会被 serde 静默丢弃。
+ * （真正发给厂商的 JSON 由 Rust 负责转回 OpenAI 的 snake_case 格式）
+ */
+export type ChatTurn = {
+  role: "user" | "assistant" | "system" | "tool";
+  content: string | null;
+  /** assistant 发起工具调用时携带，原样透传给厂商 */
+  toolCalls?: unknown;
+  /** role = "tool" 时对应哪次调用 */
+  toolCallId?: string;
+};
+
+export type ChatRequest = {
+  requestId: string;
+  provider: ProviderConfig;
+  model: string;
+  messages: ChatTurn[];
+  temperature: number | null;
+  maxTokens: number | null;
+  systemPrompt: string | null;
+  stream: boolean;
+  /** OpenAI tools schema；为空表示普通对话 */
+  tools?: unknown[];
+};
+
+/** 模型要求调用的一个工具 */
+export type LlmToolCall = {
+  id: string;
+  name: string;
+  /** 原始 JSON 字符串 */
+  arguments: string;
+};
+
+export type ChatEvent =
+  | { type: "delta"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "toolCalls"; calls: LlmToolCall[] }
+  | { type: "done"; finishReason: string | null; usage?: unknown }
+  | { type: "error"; message: string };
+
+/** 是否运行在 Tauri 容器里（浏览器里跑 vite dev 时为 false） */
+export function isDesktop(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+const STORAGE_KEY = "codex.settings";
+
+/* ------------------------------ 设置读写 ------------------------------ */
+
+export async function loadSettings(): Promise<AppSettings> {
+  if (!isDesktop()) {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultSettings();
+    try {
+      return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<AppSettings>) };
+    } catch {
+      return defaultSettings();
+    }
+  }
+
+  const raw = await invoke<Partial<AppSettings>>("load_settings");
+  return {
+    ...defaultSettings(),
+    ...raw,
+    providers: raw.providers ?? [],
+  };
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  if (!isDesktop()) {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    return;
+  }
+  await invoke("save_settings", { settings });
+}
+
+export async function settingsFilePath(): Promise<string> {
+  if (!isDesktop()) return "（浏览器预览模式下不写文件）";
+  return invoke<string>("settings_file_path");
+}
+
+/* ------------------------------ 聊天记录 ------------------------------ */
+
+const CHAT_STORAGE_KEY = "codex.conversations";
+
+/**
+ * 读取聊天记录快照。
+ * 返回值不做类型断言：文件可能来自旧版本或手工编辑过，
+ * 交给 lib/storage.ts 的 reviveSnapshot 逐字段校验。
+ */
+export async function loadChatStore(): Promise<unknown | null> {
+  if (!isDesktop()) {
+    const raw = window.localStorage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return invoke<unknown | null>("load_chat_store");
+}
+
+export async function saveChatStore(data: unknown): Promise<void> {
+  if (!isDesktop()) {
+    window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(data));
+    return;
+  }
+  await invoke("save_chat_store", { data });
+}
+
+export async function clearChatStore(): Promise<void> {
+  if (!isDesktop()) {
+    window.localStorage.removeItem(CHAT_STORAGE_KEY);
+    return;
+  }
+  await invoke("clear_chat_store");
+}
+
+export async function chatStorePath(): Promise<string> {
+  if (!isDesktop()) return "（浏览器预览模式保存在 localStorage）";
+  return invoke<string>("chat_store_path");
+}
+
+/* ------------------------------ 厂商能力 ------------------------------ */
+
+export async function listModels(provider: ProviderConfig): Promise<string[]> {
+  if (!isDesktop()) {
+    throw new Error("浏览器预览模式无法拉取模型列表，请在桌面端运行");
+  }
+  return invoke<string[]>("list_models", { provider });
+}
+
+export async function testProvider(provider: ProviderConfig, model: string): Promise<string> {
+  if (!isDesktop()) {
+    return "浏览器预览模式跳过真实请求，请在桌面端测试";
+  }
+  return invoke<string>("test_provider", { provider, model });
+}
+
+/* ------------------------------ 对话流 ------------------------------ */
+
+const mockCancelled = new Set<string>();
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+async function mockChatStream(
+  request: ChatRequest,
+  onEvent: (event: ChatEvent) => void,
+): Promise<void> {
+  const lastUser = [...request.messages].reverse().find((m) => m.role === "user");
+  const reply = [
+    "> 浏览器预览模式：没有连接真实后端，这里是本地模拟输出，用来验证 markdown 渲染。",
+    "",
+    `本次请求用了 **${request.model}**，携带 ${request.messages.length} 条历史消息。`,
+    lastUser?.content ? `你最后一句是「${lastUser.content.slice(0, 40)}」。` : "",
+    "",
+    "## 支持的语法",
+    "",
+    "- 无序列表、*斜体*、**粗体**、~~删除线~~",
+    "- 行内代码：`npm run tauri dev`",
+    "- 任务列表：",
+    "",
+    "- [x] 代码高亮",
+    "- [x] 表格",
+    "- [ ] 公式",
+    "",
+    "### 代码块",
+    "",
+    "```ts",
+    "type ChatEvent =",
+    '  | { type: "delta"; text: string }',
+    '  | { type: "done"; finishReason: string | null };',
+    "```",
+    "",
+    "### 表格",
+    "",
+    "| 能力 | 状态 | 说明 |",
+    "| --- | :---: | --- |",
+    "| 流式输出 | ✅ | 通过 ipc Channel 逐块推送 |",
+    "| 工具调用 | ✅ | 需要在桌面端并选择工作空间 |",
+    "",
+    "外链会交给系统浏览器打开，比如 [Tauri 文档](https://v2.tauri.app/)。",
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
+
+  await sleep(250);
+  const chunks = reply.match(/[\s\S]{1,8}/g) ?? [];
+  for (const chunk of chunks) {
+    if (mockCancelled.has(request.requestId)) {
+      mockCancelled.delete(request.requestId);
+      onEvent({ type: "done", finishReason: "cancelled" });
+      return;
+    }
+    onEvent({ type: "delta", text: chunk });
+    await sleep(16);
+  }
+  onEvent({ type: "done", finishReason: "stop" });
+}
+
+export async function chatStream(
+  request: ChatRequest,
+  onEvent: (event: ChatEvent) => void,
+): Promise<void> {
+  if (!isDesktop()) {
+    await mockChatStream(request, onEvent);
+    return;
+  }
+
+  let settled = false;
+  const channel = new Channel<ChatEvent>();
+  channel.onmessage = (event) => {
+    if (event.type === "error" || event.type === "done") settled = true;
+    onEvent(event);
+  };
+
+  try {
+    await invoke("chat_stream", { request, onEvent: channel });
+  } catch (error) {
+    // chat_stream 失败前已经推过 Error 事件，避免重复提示
+    if (!settled) {
+      onEvent({ type: "error", message: String(error) });
+    }
+  }
+}
+
+export async function cancelChat(requestId: string): Promise<void> {
+  if (!isDesktop()) {
+    mockCancelled.add(requestId);
+    return;
+  }
+  await invoke("cancel_chat", { requestId });
+}
+
+/* ------------------------------ 工作区与工具 ------------------------------ */
+
+export type DirEntry = {
+  name: string;
+  path: string;
+  kind: "dir" | "file";
+  size: number;
+};
+
+export type ReadResult = {
+  path: string;
+  content: string;
+  offset: number;
+  totalLines: number;
+  truncated: boolean;
+  binary: boolean;
+};
+
+export type WsFileChange = {
+  path: string;
+  kind: "create" | "modify";
+  diff: string;
+  added: number;
+  removed: number;
+  content: string;
+};
+
+export type CommandResult = {
+  command: string;
+  cwd: string;
+  /** 实际使用的 shell，例如 PowerShell / cmd */
+  shell: string;
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  timedOut: boolean;
+  durationMs: number;
+};
+
+export type GrepMatch = {
+  path: string;
+  line: number;
+  text: string;
+};
+
+const NEEDS_DESKTOP = "该能力需要在桌面端运行（npm run tauri dev）";
+
+export async function wsInfo(workspace: string): Promise<string> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<string>("ws_info", { workspace });
+}
+
+export async function wsListDir(workspace: string, path?: string): Promise<DirEntry[]> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<DirEntry[]>("ws_list_dir", { workspace, path: path ?? null });
+}
+
+export async function wsReadFile(
+  workspace: string,
+  path: string,
+  offset?: number,
+  limit?: number,
+): Promise<ReadResult> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<ReadResult>("ws_read_file", {
+    workspace,
+    path,
+    offset: offset ?? null,
+    limit: limit ?? null,
+  });
+}
+
+export async function wsWriteFile(
+  workspace: string,
+  path: string,
+  content: string,
+): Promise<WsFileChange> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<WsFileChange>("ws_write_file", { workspace, path, content });
+}
+
+export async function wsEditFile(
+  workspace: string,
+  path: string,
+  oldString: string,
+  newString: string,
+  replaceAll = false,
+): Promise<WsFileChange> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<WsFileChange>("ws_edit_file", {
+    workspace,
+    path,
+    oldString,
+    newString,
+    replaceAll,
+  });
+}
+
+export async function wsSearchFiles(
+  workspace: string,
+  pattern: string,
+  limit?: number,
+): Promise<string[]> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<string[]>("ws_search_files", { workspace, pattern, limit: limit ?? null });
+}
+
+export async function wsGrep(
+  workspace: string,
+  pattern: string,
+  path?: string,
+  limit?: number,
+): Promise<GrepMatch[]> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<GrepMatch[]>("ws_grep", {
+    workspace,
+    pattern,
+    path: path ?? null,
+    limit: limit ?? null,
+  });
+}
+
+export async function wsRunCommand(
+  workspace: string,
+  command: string,
+  cwd?: string,
+  timeoutMs?: number,
+  shell?: string,
+): Promise<CommandResult> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<CommandResult>("ws_run_command", {
+    workspace,
+    command,
+    cwd: cwd ?? null,
+    timeoutMs: timeoutMs ?? null,
+    shell: shell ?? null,
+  });
+}
+
+export async function wsShellLabel(shell?: string): Promise<string> {
+  if (!isDesktop()) return shell === "cmd" ? "cmd" : "PowerShell";
+  return invoke<string>("ws_shell_label", { shell: shell ?? null });
+}

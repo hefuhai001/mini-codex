@@ -1,0 +1,456 @@
+@import "tailwindcss";
+
+/**
+ * 默认（黑暗）主题的调色板。
+ * 所有组件都只用语义化令牌（bg-bg / text-fg / border-line …），
+ * 工具类生成的是 var(--color-*)，所以切换主题只需要覆盖这些变量。
+ */
+@theme {
+  --color-bg: #0e0e10;
+  --color-panel: #141416;
+  --color-panel2: #1a1a1d;
+  --color-elev: #212126;
+  --color-line: #26262b;
+  --color-line2: #33333a;
+  --color-fg: #e9e9ec;
+  --color-muted: #8b8b95;
+  --color-dim: #62626c;
+  --color-brand: #7c8cff;
+  /* 弹窗遮罩，白天模式下需要更淡 */
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace;
+
+  --animate-theme-icon: theme-icon-in 260ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /*
+   * 大 R 角刻度。这里是全局唯一的圆度来源：
+   * 组件只用 rounded-sm / md / lg / xl / 2xl，改这一处整站圆角一起变大。
+   * 注意 Tailwind v4 的裸 `rounded` 是硬编码 0.25rem、不读变量，所以项目里不用它。
+   */
+  --radius-sm: 0.375rem; /* 6px  —— 极小标签 */
+  --radius-md: 0.5rem; /* 8px  —— 小图标按钮 */
+  --radius-lg: 0.75rem; /* 12px —— 列表项、按钮、输入框 */
+  --radius-xl: 1rem; /* 16px —— 卡片、浮层、代码块 */
+  --radius-2xl: 1.375rem; /* 22px —— 对话框、消息气泡 */
+}
+
+/**
+ * 白天主题。
+ * 故意不放进 @layer：未分层规则的优先级高于 @layer theme 里 Tailwind 输出的 :root，
+ * 再加上 html[...] 的特性值更高，双保险。
+ */
+html[data-theme="light"] {
+  --color-bg: #ffffff;
+  --color-panel: #f7f7f8;
+  --color-panel2: #f1f1f3;
+  --color-elev: #e8e8ec;
+  --color-line: #e5e5ea;
+  --color-line2: #d2d2da;
+  --color-fg: #17171a;
+  --color-muted: #63636d;
+  --color-dim: #9b9ba4;
+  --color-brand: #4f5fe8;
+  --color-scrim: rgb(0 0 0 / 0.35);
+
+  /* 状态色在白底上需要更深，否则对比度不够 */
+  --color-rose-200: #9f1239;
+  --color-rose-300: #9f1239;
+  --color-rose-400: #be123c;
+  --color-rose-500: #e11d48;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-emerald-500: #10b981;
+
+  /* 代码高亮（One Light 系） */
+  --code-comment: #a0a1a7;
+  --code-keyword: #a626a4;
+  --code-string: #50a14f;
+  --code-number: #986801;
+  --code-function: #4078f2;
+  --code-type: #c18401;
+  --code-attr: #986801;
+  --code-variable: #e45649;
+  --code-tag: #e45649;
+  --code-meta: #0184bc;
+}
+
+:root {
+  --theme-transition-duration: 240ms;
+
+  /* 代码高亮（One Dark 系） */
+  --code-comment: #6a6a75;
+  --code-keyword: #c678dd;
+  --code-string: #98c379;
+  --code-number: #d19a66;
+  --code-function: #61afef;
+  --code-type: #e5c07b;
+  --code-attr: #d19a66;
+  --code-variable: #e06c75;
+  --code-tag: #e06c75;
+  --code-meta: #56b6c2;
+}
+
+/**
+ * 主题切换时的全局颜色过渡。
+ * 这个 class 由 useTheme 在切换前后临时挂到 <html> 上，切换结束就摘掉，
+ * 避免常驻的全局 transition 影响 hover 等交互和滚动性能。
+ * 用 !important 是因为组件自身的 `transition` 工具类会覆盖 transition-property。
+ */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color var(--theme-transition-duration) ease,
+    border-color var(--theme-transition-duration) ease,
+    color var(--theme-transition-duration) ease,
+    fill var(--theme-transition-duration) ease,
+    stroke var(--theme-transition-duration) ease,
+    outline-color var(--theme-transition-duration) ease !important;
+  transition-delay: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition: none !important;
+  }
+}
+
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes md-caret-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Markdown 排版                                                       */
+/* markdown 会生成任意 DOM，没法用 utility 类，所以这里集中写元素样式。 */
+/* ------------------------------------------------------------------ */
+
+.md {
+  font-size: 13.5px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p {
+  margin: 0.6em 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 1.15em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.md h1 {
+  font-size: 1.25em;
+}
+
+.md h2 {
+  font-size: 1.15em;
+}
+
+.md h3 {
+  font-size: 1.05em;
+}
+
+.md h4,
+.md h5,
+.md h6 {
+  font-size: 1em;
+}
+
+.md ul,
+.md ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+}
+
+.md ul {
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md li {
+  margin: 0.25em 0;
+}
+
+.md li::marker {
+  color: var(--color-dim);
+}
+
+.md li > ul,
+.md li > ol {
+  margin: 0.25em 0;
+}
+
+/* GFM 任务列表：去掉项目符号，把勾选框提到行首 */
+.md li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.4em;
+}
+
+.md input[type="checkbox"] {
+  margin-right: 0.5em;
+  vertical-align: -1px;
+  accent-color: var(--color-brand);
+}
+
+.md blockquote {
+  margin: 0.7em 0;
+  padding-left: 0.85em;
+  border-left: 2px solid var(--color-line2);
+  color: var(--color-muted);
+}
+
+.md a {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in oklab, var(--color-brand) 40%, transparent);
+  cursor: pointer;
+}
+
+.md a:hover {
+  text-decoration-color: currentColor;
+}
+
+.md strong {
+  font-weight: 600;
+}
+
+.md del {
+  color: var(--color-dim);
+}
+
+.md hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.md img {
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-line);
+}
+
+/* 表格 */
+.md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0.8em 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+
+.md th,
+.md td {
+  padding: 0.4em 0.7em;
+  border: 1px solid var(--color-line);
+  text-align: left;
+}
+
+.md th {
+  background: var(--color-panel2);
+  font-weight: 600;
+}
+
+/* 行内代码（块级代码由 Markdown.tsx 的 pre 渲染器接管） */
+.md :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-panel2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* 流式输出时，在最后一个块级元素末尾追加一个闪烁光标 */
+.md-streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 0.9em;
+  margin-left: 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.65;
+  vertical-align: -0.08em;
+  animation: md-caret-blink 1s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-streaming > :last-child::after {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 代码高亮配色：跟随主题变量，不引入 highlight.js 自带的样式表        */
+/* ------------------------------------------------------------------ */
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-section,
+.hljs-doctag,
+.hljs-name {
+  color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-attribute,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link {
+  color: var(--code-number);
+}
+
+.hljs-title {
+  color: var(--code-function);
+}
+
+.hljs-title.class_,
+.hljs-type,
+.hljs-built_in {
+  color: var(--code-type);
+}
+
+.hljs-attr,
+.hljs-property,
+.hljs-params {
+  color: var(--code-attr);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--code-variable);
+}
+
+.hljs-tag,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--code-tag);
+}
+
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: var(--code-meta);
+}
+
+.hljs-operator,
+.hljs-punctuation {
+  color: var(--color-muted);
+}
+
+.hljs-deletion {
+  color: var(--code-variable);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-brand) 40%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line2) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--color-line2);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

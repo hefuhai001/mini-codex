@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Codex</title>
+    <script>
+      // 在样式表加载前就定好主题，避免白天模式下启动瞬间闪黑
+      (function () {
+        var theme = "dark";
+        try {
+          var saved = localStorage.getItem("codex.theme");
+          if (saved === "light" || saved === "dark") theme = saved;
+        } catch (error) {
+          /* localStorage 不可用时用默认值 */
+        }
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+        root.style.backgroundColor = theme === "light" ? "#ffffff" : "#0e0e10";
+      })();
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0e0e10;
+      }
+
+      html[data-theme="light"],
+      html[data-theme="light"] body {
+        background: #ffffff;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
