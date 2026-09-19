@@ -236,9 +236,9 @@ export default function SidePanel({
     <aside
       ref={asideRef}
       style={{ width: currentWidth }}
-      className={`relative shrink-0 flex-col overflow-hidden rounded-2xl bg-panel ${className}`}
+      className={`relative shrink-0 flex-col rounded-2xl bg-panel ${className}`}
     >
-      {/* 拖拽把手：盖在左边框上 */}
+      {/* 拖拽把手：盖在主区与面板之间的缝隙（gap-2 = 8px）上 */}
       <div
         role="separator"
         aria-orientation="vertical"
@@ -249,12 +249,12 @@ export default function SidePanel({
         onPointerCancel={endResize}
         onDoubleClick={resetWidth}
         title="拖动调整宽度，双击复位"
-        className={`group absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize ${
+        className={`group absolute inset-y-0 -left-2 z-20 w-2 cursor-col-resize ${
           dragging ? "select-none" : ""
         }`}
       >
         <span
-          className={`absolute inset-y-0 left-0 w-px transition-colors ${
+          className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${
             dragging ? "bg-brand" : "bg-transparent group-hover:bg-line2"
           }`}
         />
