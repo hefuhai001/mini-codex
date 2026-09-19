@@ -74,6 +74,19 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  // 桌面端屏蔽 WebView 的默认浏览器右键菜单；
+  // 输入框内保留原生菜单，方便复制/粘贴/输入法
+  useEffect(() => {
+    if (!isDesktop()) return;
+    const onContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editable = target?.closest("input, textarea, [contenteditable='true']");
+      if (!editable) event.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
   // Ctrl/Cmd + , 打开设置
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
