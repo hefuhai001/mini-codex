@@ -462,4 +462,19 @@ html.theme-switching *::after {
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+
+  /* 终端内联输入的闪烁光标 */
+  .terminal-caret {
+    animation: caret-blink 1.1s step-end infinite;
+  }
+
+  @keyframes caret-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
 }
