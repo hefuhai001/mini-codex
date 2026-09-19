@@ -130,8 +130,8 @@ export default function Composer({
             setDragging(false);
             addFiles(Array.from(event.dataTransfer.files));
           }}
-          className={`relative rounded-2xl p-2 transition ${
-            dragging ? "bg-brand/10" : "bg-panel2 focus-within:bg-elev"
+          className={`relative rounded-3xl p-1 transition ${
+            dragging ? "bg-brand/10" : "bg-panel2"
           }`}
         >
           {dragging && (
@@ -140,6 +140,8 @@ export default function Composer({
             </div>
           )}
 
+          {/* 上半部分：白色圆角输入区；灰色卡片底作为加厚的"边框" */}
+          <div className="rounded-2xl bg-panel">
           <PendingAttachments items={attachments} onRemove={removeAttachment} />
 
           <textarea
@@ -161,7 +163,7 @@ export default function Composer({
             className="max-h-[240px] min-h-[76px] w-full resize-none bg-transparent px-3 py-3 text-[13.5px] leading-relaxed text-fg outline-none placeholder:text-dim"
           />
 
-          <div className="flex items-center gap-2 px-1 pt-1">
+          <div className="flex items-center gap-2 px-2 pb-2 pt-1">
             <button
               type="button"
               title="添加文件（也可直接拖拽或粘贴）"
@@ -216,9 +218,10 @@ export default function Composer({
               </button>
             )}
           </div>
+          </div>
 
-          {/* 卡片底部：工作目录选择 + 提示文字，与输入框同一个卡片整体 */}
-          <div className="mt-1 flex min-w-0 items-center gap-2 px-2 pt-1.5 pb-1">
+          {/* 下半部分：灰色背景上的工作目录选择 + 提示文字 */}
+          <div className="flex min-w-0 items-center gap-2 px-3 py-2">
             <WorkspacePicker
               workspace={workspace}
               onPick={onPickWorkspace}
