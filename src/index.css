@@ -478,4 +478,98 @@ html.theme-switching *::after {
       opacity: 0;
     }
   }
+
+  /* 空状态首屏的趣味动效 */
+  @keyframes float-y {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  .animate-float {
+    animation: float-y 4s ease-in-out infinite;
+  }
+
+  @keyframes blob-drift {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+    }
+    33% {
+      transform: translate(14px, -16px) scale(1.1);
+    }
+    66% {
+      transform: translate(-12px, 10px) scale(0.94);
+    }
+  }
+
+  .animate-blob {
+    animation: blob-drift 9s ease-in-out infinite;
+  }
+
+  /* 渐变流动标题 */
+  @keyframes gradient-pan {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 200% 50%;
+    }
+  }
+
+  .animate-gradient-title {
+    background-size: 200% auto;
+    animation: gradient-pan 5s linear infinite;
+  }
+
+  /* 入场：自下而上浮现 */
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-rise {
+    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  /* 漂浮的代码符号，可带初始旋转角 */
+  @keyframes drift-float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(var(--rot, 0deg));
+    }
+    50% {
+      transform: translateY(-16px) rotate(var(--rot, 0deg));
+    }
+  }
+
+  .animate-drift {
+    animation: drift-float 5.5s ease-in-out infinite;
+  }
+
+  /* 点击 Logo 的火花迸发，方向由 --tx/--ty 决定 */
+  @keyframes spark-burst {
+    from {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    to {
+      transform: translate(var(--tx), var(--ty)) scale(0.3);
+      opacity: 0;
+    }
+  }
+
+  .animate-spark {
+    animation: spark-burst 0.7s ease-out both;
+  }
 }
