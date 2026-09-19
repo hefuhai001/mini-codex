@@ -48,18 +48,26 @@ function toApiMessages(messages: ChatMessage[]): ChatTurn[] {
       continue;
     }
 
+    // 老版本的聊天记录里工具卡片可能没有 id（空串），而厂商要求
+    // tool_call_id 非空且在 assistant.tool_calls 与 tool 消息间成对一致。
+    // 这里补一个占位 id，两处同用即可保持配对。
+    const resolved = executed.map((tool, index) => ({
+      ...tool,
+      callId: tool.id?.trim() ? tool.id : `call_replay_${message.id}_${index}`,
+    }));
+
     turns.push({
       role: "assistant",
       content: message.content.trim() || null,
-      toolCalls: executed.map((tool) => ({
-        id: tool.id,
+      toolCalls: resolved.map((tool) => ({
+        id: tool.callId,
         type: "function",
         function: { name: tool.name, arguments: tool.rawArguments },
       })),
     });
 
-    for (const tool of executed) {
-      turns.push({ role: "tool", toolCallId: tool.id, content: tool.output ?? "" });
+    for (const tool of resolved) {
+      turns.push({ role: "tool", toolCallId: tool.callId, content: tool.output ?? "" });
     }
   }
 
