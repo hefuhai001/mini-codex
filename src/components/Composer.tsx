@@ -158,7 +158,7 @@ export default function Composer({
               }
             }}
             placeholder="描述你想让 Codex 完成的任务…  可拖入文件，Enter 发送，Shift + Enter 换行"
-            className="max-h-[200px] w-full resize-none bg-transparent px-2 py-2 text-[13.5px] leading-relaxed text-fg outline-none placeholder:text-dim"
+            className="max-h-[240px] min-h-[76px] w-full resize-none bg-transparent px-3 py-3 text-[13.5px] leading-relaxed text-fg outline-none placeholder:text-dim"
           />
 
           <div className="flex items-center gap-2 px-1 pt-1">
@@ -216,18 +216,18 @@ export default function Composer({
               </button>
             )}
           </div>
-        </div>
 
-        {/* 输入框下方：工作空间选择 */}
-        <div className="mt-2 flex min-w-0 items-center gap-2">
-          <WorkspacePicker
-            workspace={workspace}
-            onPick={onPickWorkspace}
-            onClear={onClearWorkspace}
-          />
-          <span className="ml-auto hidden truncate text-[11px] text-dim sm:block">
-            附件最多 {MAX_ATTACHMENTS} 个 · Codex 可能会出错，请检查生成的代码与命令
-          </span>
+          {/* 卡片底部：工作目录选择 + 提示文字，与输入框同一个卡片整体 */}
+          <div className="mt-1 flex min-w-0 items-center gap-2 px-2 pt-1.5 pb-1">
+            <WorkspacePicker
+              workspace={workspace}
+              onPick={onPickWorkspace}
+              onClear={onClearWorkspace}
+            />
+            <span className="ml-auto hidden truncate text-[11px] text-dim sm:block">
+              附件最多 {MAX_ATTACHMENTS} 个 · Codex 可能会出错，请检查生成的代码与命令
+            </span>
+          </div>
         </div>
       </div>
     </div>

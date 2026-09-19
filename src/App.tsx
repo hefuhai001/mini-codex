@@ -447,40 +447,61 @@ export default function App() {
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-panel">
         {isEmpty ? (
-          <EmptyState
-            needsSetup={needsSetup}
-            workspacePath={settings.workspacePath}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onPickWorkspace={pickWorkspace}
-            onRunTask={(prompt) => chat.send({ text: prompt, attachments: [] })}
-          />
+          /* 空状态：Hero 居中，输入框紧随其下并放大；发第一条消息后过渡到底部 */
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6">
+              <EmptyState needsSetup={needsSetup} onOpenSettings={() => setSettingsOpen(true)} />
+            </div>
+            <div className="animate-rise shrink-0 pt-2 pb-8">
+              <Composer
+                key={chat.activeId}
+                draft={active ? (chat.drafts[active.id] ?? "") : ""}
+                onDraftChange={(value) => active && chat.setDraft(active.id, value)}
+                busy={chat.isGenerating}
+                models={models}
+                model={settings.activeModel}
+                onModelChange={changeModel}
+                onSend={chat.send}
+                onStop={chat.stop}
+                onOpenSettings={() => setSettingsOpen(true)}
+                workspace={settings.workspacePath}
+                onPickWorkspace={pickWorkspace}
+                onClearWorkspace={() => switchProject("")}
+                mode={settings.mode}
+                onModeChange={changeMode}
+              />
+            </div>
+          </div>
         ) : (
-          <MessageList
-            conversationId={chat.activeId}
-            messages={active.messages}
-            generating={chat.isGenerating}
-            modelName={settings.activeModel || "未选择模型"}
-            onRegenerate={chat.regenerate}
-          />
+          <>
+            <MessageList
+              conversationId={chat.activeId}
+              messages={active.messages}
+              generating={chat.isGenerating}
+              modelName={settings.activeModel || "未选择模型"}
+              onRegenerate={chat.regenerate}
+            />
+            <div className="animate-rise shrink-0">
+              <Composer
+                key={chat.activeId}
+                draft={active ? (chat.drafts[active.id] ?? "") : ""}
+                onDraftChange={(value) => active && chat.setDraft(active.id, value)}
+                busy={chat.isGenerating}
+                models={models}
+                model={settings.activeModel}
+                onModelChange={changeModel}
+                onSend={chat.send}
+                onStop={chat.stop}
+                onOpenSettings={() => setSettingsOpen(true)}
+                workspace={settings.workspacePath}
+                onPickWorkspace={pickWorkspace}
+                onClearWorkspace={() => switchProject("")}
+                mode={settings.mode}
+                onModeChange={changeMode}
+              />
+            </div>
+          </>
         )}
-
-        <Composer
-          key={chat.activeId}
-          draft={active ? (chat.drafts[active.id] ?? "") : ""}
-          onDraftChange={(value) => active && chat.setDraft(active.id, value)}
-          busy={chat.isGenerating}
-          models={models}
-          model={settings.activeModel}
-          onModelChange={changeModel}
-          onSend={chat.send}
-          onStop={chat.stop}
-          onOpenSettings={() => setSettingsOpen(true)}
-          workspace={settings.workspacePath}
-          onPickWorkspace={pickWorkspace}
-          onClearWorkspace={() => switchProject("")}
-          mode={settings.mode}
-          onModeChange={changeMode}
-        />
       </main>
 
       {panelOpen && (
