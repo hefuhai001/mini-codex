@@ -152,7 +152,7 @@ export default function ProjectSwitcher({
                         startRename(project);
                       }}
                       title="重命名"
-                      className="grid size-5 place-items-center rounded-md text-dim transition hover:bg-panel2 hover:text-fg"
+                      className="grid size-6 place-items-center rounded-md text-dim transition hover:bg-panel2 hover:text-fg"
                     >
                       <PencilIcon className="size-3" />
                     </button>
@@ -163,7 +163,7 @@ export default function ProjectSwitcher({
                         setConfirmRemoveId(project.id);
                       }}
                       title="移除项目"
-                      className="grid size-5 place-items-center rounded-md text-dim transition hover:bg-panel2 hover:text-rose-400"
+                      className="grid size-6 place-items-center rounded-md text-dim transition hover:bg-panel2 hover:text-rose-400"
                     >
                       <TrashIcon className="size-3" />
                     </button>
@@ -230,12 +230,12 @@ function MenuItem({
         )}
       </span>
       {actions && (
-        <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+        <span className="flex shrink-0 items-center gap-0.5">
           {actions}
         </span>
       )}
       {active && !actions && (
-        <span className="size-1.5 shrink-0 rounded-full bg-brand group-hover:hidden" />
+        <span className="size-1.5 shrink-0 rounded-full bg-brand" />
       )}
     </div>
   );
