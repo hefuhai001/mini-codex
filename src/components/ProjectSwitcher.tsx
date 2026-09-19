@@ -75,7 +75,7 @@ export default function ProjectSwitcher({
       </button>
 
       {open && (
-        <div className="absolute inset-x-2 top-full z-30 rounded-xl bg-panel py-1 shadow-xl shadow-black/15">
+        <div className="absolute inset-x-2 top-full z-30 rounded-xl bg-panel p-1 shadow-xl shadow-black/15">
           {/* 默认项目：承载未选择目录的对话 */}
           <MenuItem
             icon={<ChatDotIcon active={activeProjectId === ""} />}
@@ -90,7 +90,7 @@ export default function ProjectSwitcher({
 
           {projects.map((project) =>
             editingId === project.id ? (
-              <div key={project.id} className="px-2 py-1">
+              <div key={project.id} className="px-1 py-1">
                 <input
                   autoFocus
                   value={editingValue}
@@ -104,7 +104,7 @@ export default function ProjectSwitcher({
                 />
               </div>
             ) : confirmRemoveId === project.id ? (
-              <div key={project.id} className="px-2 py-1">
+              <div key={project.id} className="px-1 py-1">
                 <div className="rounded-lg bg-panel2 px-2.5 py-2">
                   <p className="text-[12px] text-fg">移除项目「{project.name}」？</p>
                   <p className="mt-0.5 text-[10.5px] leading-relaxed text-dim">
@@ -180,7 +180,7 @@ export default function ProjectSwitcher({
                 setOpen(false);
                 onAdd();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-muted transition hover:bg-elev hover:text-fg"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted transition hover:bg-panel2 hover:text-fg"
             >
               <PlusIcon className="size-3.5" />
               添加项目目录…
@@ -218,8 +218,8 @@ function MenuItem({
           onClick();
         }
       }}
-      className={`group flex cursor-pointer items-center gap-2.5 px-3 py-2 transition ${
-        active ? "bg-elev" : "hover:bg-elev"
+      className={`group flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 transition ${
+        active ? "bg-panel2" : "hover:bg-panel2"
       }`}
     >
       {icon}
