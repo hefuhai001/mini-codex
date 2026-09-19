@@ -72,7 +72,7 @@ export default function EmptyState({
           {HIGHLIGHTS.map((item) => (
             <li
               key={item}
-              className="rounded-full border border-line bg-panel px-2.5 py-1 text-[11px] text-muted"
+              className="rounded-full bg-panel2 px-2.5 py-1 text-[11px] text-muted"
             >
               {item}
             </li>
@@ -87,7 +87,7 @@ export default function EmptyState({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="flex items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 px-4 py-3 text-left transition hover:border-brand/60 hover:bg-brand/10"
+              className="flex items-center gap-3 rounded-xl bg-brand/10 px-4 py-3 text-left transition hover:bg-brand/15"
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand/15 text-brand">
                 <GearIcon className="size-4" />
@@ -106,9 +106,9 @@ export default function EmptyState({
             <button
               type="button"
               onClick={onPickWorkspace}
-              className="flex items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-left transition hover:border-line2 hover:bg-panel2"
+              className="flex items-center gap-3 rounded-xl bg-panel2 px-4 py-3 text-left transition hover:bg-elev"
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-panel2 text-brand">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-elev text-brand">
                 <FolderIcon className="size-4" />
               </span>
               <span className="min-w-0 flex-1">
@@ -128,9 +128,9 @@ export default function EmptyState({
         {FEATURES.map(({ icon: Icon, title, desc }) => (
           <li
             key={title}
-            className="flex items-start gap-3 rounded-xl border border-line bg-panel p-3.5 transition hover:border-line2 hover:bg-panel2"
+            className="flex items-start gap-3 rounded-xl bg-panel2 p-3.5 transition hover:bg-elev"
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-panel2 text-brand">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-elev text-brand">
               <Icon className="size-4" />
             </span>
             <span className="min-w-0">
@@ -148,12 +148,12 @@ export default function EmptyState({
             <button
               type="button"
               onClick={() => onRunTask(item.prompt)}
-              className="group flex h-full w-full items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-3 text-left transition hover:border-brand/40 hover:bg-panel2"
+              className="group flex h-full w-full items-center gap-3 rounded-xl bg-panel2 px-3.5 py-3 text-left transition hover:bg-elev"
             >
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate text-[12.5px] font-medium text-fg">{item.title}</span>
-                  <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[10px] text-dim">
+                  <span className="shrink-0 rounded-full bg-elev px-1.5 py-px text-[10px] text-dim">
                     {item.tag}
                   </span>
                 </span>

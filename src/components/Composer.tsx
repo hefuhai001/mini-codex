@@ -96,7 +96,7 @@ export default function Composer({
   }
 
   return (
-    <div className="border-t border-line bg-bg/80 px-6 pt-3 pb-4 backdrop-blur">
+    <div className="px-6 pt-3 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <input
           ref={inputRef}
@@ -130,10 +130,8 @@ export default function Composer({
             setDragging(false);
             addFiles(Array.from(event.dataTransfer.files));
           }}
-          className={`relative rounded-2xl border p-2 transition ${
-            dragging
-              ? "border-brand bg-brand/5"
-              : "border-line bg-panel2 focus-within:border-line2"
+          className={`relative rounded-2xl p-2 transition ${
+            dragging ? "bg-brand/10" : "bg-panel2 focus-within:bg-elev"
           }`}
         >
           {dragging && (
@@ -202,7 +200,7 @@ export default function Composer({
                 type="button"
                 onClick={onStop}
                 title="停止生成"
-                className="grid size-7 place-items-center rounded-lg border border-line text-muted transition hover:border-line2 hover:text-fg"
+                className="grid size-7 place-items-center rounded-lg bg-elev text-muted transition hover:bg-line2 hover:text-fg"
               >
                 <StopIcon className="size-3.5" />
               </button>

@@ -5,6 +5,7 @@ import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import SidePanel, { type PanelTab, type PanelTabKind } from "./components/SidePanel";
 import SettingsDialog from "./components/SettingsDialog";
+import WindowControls from "./components/WindowControls";
 import EmptyState from "./components/EmptyState";
 import { AlertIcon, ExplorerIcon, PanelRightIcon } from "./components/Icons";
 import { useChat } from "./hooks/useChat";
@@ -355,7 +356,61 @@ export default function App() {
   }, [changes.length, openPanelTab]);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-bg">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg">
+      {/* 窗口顶部导航条：与全局背景同色，承担拖拽区域；右侧为自绘窗口控制按钮 */}
+      <header
+        data-tauri-drag-region
+        className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-0"
+      >
+        <h1 data-tauri-drag-region className="truncate text-[13px] font-medium">
+          {active?.title ?? "新任务"}
+        </h1>
+        <span
+          data-tauri-drag-region
+          className="shrink-0 rounded-full bg-panel2 px-2 py-0.5 font-mono text-[10px] text-dim"
+        >
+          {providerName || "未配置"}
+        </span>
+        {chat.isGenerating && (
+          <span
+            data-tauri-drag-region
+            className="flex shrink-0 items-center gap-1.5 text-[11px] text-dim"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-brand" />
+            生成中
+          </span>
+        )}
+
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleOpenProjectInExplorer}
+            title={
+              settings.workspacePath
+                ? `在文件资源管理器中打开\n${settings.workspacePath}`
+                : "先选择项目目录"
+            }
+            className="grid size-7 place-items-center rounded-lg text-muted transition hover:bg-elev hover:text-fg"
+          >
+            <ExplorerIcon className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            title={panelOpen ? "折叠右侧面板" : "展开右侧面板"}
+            aria-label={panelOpen ? "折叠右侧面板" : "展开右侧面板"}
+            className={`grid size-7 place-items-center rounded-lg transition ${
+              panelOpen ? "bg-elev text-fg" : "text-muted hover:bg-elev hover:text-fg"
+            }`}
+          >
+            <PanelRightIcon className="size-4" />
+          </button>
+        </div>
+        {/* 独立于按钮组：拉伸到整条标题栏高度，与系统窗口按钮行为一致 */}
+        <WindowControls />
+      </header>
+
+      <div className="flex min-h-0 flex-1 gap-2 px-2 pb-2">
       <Sidebar
         conversations={chat.conversations}
         activeId={chat.activeId}
@@ -377,50 +432,7 @@ export default function App() {
         onClearConversations={handleClearConversations}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* 顶栏 */}
-        <header
-          data-tauri-drag-region
-          className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4"
-        >
-          <h1 className="truncate text-[13px] font-medium">{active?.title ?? "新任务"}</h1>
-          <span className="shrink-0 rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-dim">
-            {providerName || "未配置"}
-          </span>
-          {chat.isGenerating && (
-            <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-dim">
-              <span className="size-1.5 animate-pulse rounded-full bg-brand" />
-              生成中
-            </span>
-          )}
-
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleOpenProjectInExplorer}
-              title={
-                settings.workspacePath
-                  ? `在文件资源管理器中打开\n${settings.workspacePath}`
-                  : "先选择项目目录"
-              }
-              className="grid size-7 place-items-center rounded-lg text-muted transition hover:bg-elev hover:text-fg"
-            >
-              <ExplorerIcon className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanelOpen((v) => !v)}
-              title={panelOpen ? "折叠右侧面板" : "展开右侧面板"}
-              aria-label={panelOpen ? "折叠右侧面板" : "展开右侧面板"}
-              className={`grid size-7 place-items-center rounded-lg transition ${
-                panelOpen ? "bg-elev text-fg" : "text-muted hover:bg-elev hover:text-fg"
-              }`}
-            >
-              <PanelRightIcon className="size-4" />
-            </button>
-          </div>
-        </header>
-
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-panel">
         {isEmpty ? (
           <EmptyState
             needsSetup={needsSetup}
@@ -472,6 +484,7 @@ export default function App() {
           className="hidden lg:flex"
         />
       )}
+      </div>
 
       <SettingsDialog
         open={settingsOpen}
@@ -481,7 +494,7 @@ export default function App() {
       />
 
       {notice && (
-        <div className="fixed bottom-5 left-1/2 z-[60] flex max-w-[80vw] -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-elev px-3.5 py-2 shadow-2xl shadow-black/50">
+        <div className="fixed bottom-5 left-1/2 z-[60] flex max-w-[80vw] -translate-x-1/2 items-center gap-2 rounded-xl bg-elev px-3.5 py-2 shadow-2xl shadow-black/50">
           <AlertIcon className="size-3.5 shrink-0 text-muted" />
           <span className="truncate text-[12px] text-fg/90">{notice}</span>
         </div>

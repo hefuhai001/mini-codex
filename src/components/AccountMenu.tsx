@@ -48,7 +48,7 @@ export default function AccountMenu({
   return (
     <div ref={rootRef} className="relative">
       {open && (
-        <div className="absolute bottom-full left-0 z-40 mb-2 w-[248px] overflow-hidden rounded-xl border border-line bg-elev p-1 shadow-2xl shadow-black/50">
+        <div className="absolute bottom-full left-0 z-40 mb-2 w-[248px] overflow-hidden rounded-xl bg-panel p-1 shadow-2xl shadow-black/30">
           {confirming ? (
             <div className="px-2.5 py-2">
               <p className="text-[12.5px] text-fg">清空所有对话？</p>

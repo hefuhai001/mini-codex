@@ -236,7 +236,7 @@ export default function SidePanel({
     <aside
       ref={asideRef}
       style={{ width: currentWidth }}
-      className={`relative shrink-0 flex-col border-l border-line bg-panel ${className}`}
+      className={`relative shrink-0 flex-col overflow-hidden rounded-2xl bg-panel ${className}`}
     >
       {/* 拖拽把手：盖在左边框上 */}
       <div
@@ -261,7 +261,7 @@ export default function SidePanel({
       </div>
 
       {/* tab 栏 */}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-1.5">
+      <div className="flex h-10 shrink-0 items-center gap-1 px-1.5 pt-1">
         <div
           ref={tabBarRef}
           className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
@@ -346,7 +346,7 @@ export default function SidePanel({
                   key={item.kind}
                   type="button"
                   onClick={() => openTab(item.kind)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-line bg-panel2 px-3.5 py-3 text-left transition hover:border-line2 hover:bg-elev"
+                  className="flex w-full items-center gap-3 rounded-xl bg-panel2 px-3.5 py-3 text-left transition hover:bg-elev"
                 >
                   <Icon className="size-4 shrink-0 text-brand" />
                   <span className="min-w-0 flex-1">

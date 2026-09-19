@@ -197,8 +197,8 @@ const TerminalPanel = memo(function TerminalPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
-        <span className="shrink-0 rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] text-muted">
+      <div className="mx-2 mt-2 flex shrink-0 items-center gap-2 rounded-lg bg-panel2 px-3 py-2">
+        <span className="shrink-0 rounded-sm bg-elev px-1.5 py-0.5 font-mono text-[10px] text-muted">
           {shellLabel}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-dim" title={workspace}>
@@ -216,7 +216,7 @@ const TerminalPanel = memo(function TerminalPanel({
         )}
       </div>
 
-      {/* 终端容器：可聚焦，键盘事件直接挂在容器上 */}
+      {/* 终端容器：可聚焦，键盘事件直接挂在容器上；灰色圆角区域 */}
       <div
         ref={termRef}
         tabIndex={0}
@@ -224,7 +224,7 @@ const TerminalPanel = memo(function TerminalPanel({
         aria-label="终端命令输入"
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
-        className="min-h-0 flex-1 cursor-text overflow-hidden outline-none focus-visible:outline-none"
+        className="mx-2 mb-2 mt-2 min-h-0 flex-1 cursor-text overflow-hidden rounded-lg bg-panel2 outline-none focus-visible:outline-none"
       >
         <div ref={scrollRef} className="h-full overflow-auto px-3 py-2.5">
           {entries.length === 0 && (

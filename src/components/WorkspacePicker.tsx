@@ -19,7 +19,7 @@ export default function WorkspacePicker({ workspace, onPick, onClear }: Props) {
         type="button"
         onClick={onPick}
         title="选择一个本地目录作为工作空间，之后我才能读写文件"
-        className="flex items-center gap-1.5 rounded-lg border border-dashed border-line2 px-2.5 py-1 text-[11.5px] text-muted transition hover:border-brand/60 hover:text-fg"
+        className="flex items-center gap-1.5 rounded-lg bg-panel2 px-2.5 py-1 text-[11.5px] text-muted transition hover:bg-elev hover:text-fg"
       >
         <FolderIcon className="size-3.5" />
         选择工作空间
@@ -28,7 +28,7 @@ export default function WorkspacePicker({ workspace, onPick, onClear }: Props) {
   }
 
   return (
-    <span className="flex min-w-0 items-center gap-1.5 rounded-lg border border-line bg-panel2 py-1 pr-1 pl-2 text-[11.5px]">
+    <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-panel2 py-1 pr-1 pl-2 text-[11.5px]">
       <FolderIcon className="size-3.5 shrink-0 text-brand" />
       <button
         type="button"

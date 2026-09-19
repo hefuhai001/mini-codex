@@ -63,7 +63,7 @@ export default function ProjectSwitcher({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={active?.path || "未选择工作目录"}
-        className="flex w-full items-center gap-2 rounded-lg border border-line bg-panel2 px-2.5 py-1.5 text-left transition hover:border-line2"
+        className="flex w-full items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-left transition hover:bg-elev"
       >
         <FolderIcon className="size-3.5 shrink-0 text-brand" />
         <span className="min-w-0 flex-1">
@@ -75,7 +75,7 @@ export default function ProjectSwitcher({
       </button>
 
       {open && (
-        <div className="absolute inset-x-2 top-full z-30 rounded-xl border border-line bg-panel2 py-1 shadow-lg shadow-black/20">
+        <div className="absolute inset-x-2 top-full z-30 rounded-xl bg-panel py-1 shadow-xl shadow-black/15">
           {/* 默认项目：承载未选择目录的对话 */}
           <MenuItem
             icon={<ChatDotIcon active={activeProjectId === ""} />}
@@ -105,7 +105,7 @@ export default function ProjectSwitcher({
               </div>
             ) : confirmRemoveId === project.id ? (
               <div key={project.id} className="px-2 py-1">
-                <div className="rounded-lg border border-line bg-panel px-2.5 py-2">
+                <div className="rounded-lg bg-panel2 px-2.5 py-2">
                   <p className="text-[12px] text-fg">移除项目「{project.name}」？</p>
                   <p className="mt-0.5 text-[10.5px] leading-relaxed text-dim">
                     名下的对话会保留，重新添加该目录即可找回。
@@ -173,7 +173,7 @@ export default function ProjectSwitcher({
             ),
           )}
 
-          <div className="mt-1 border-t border-line pt-1">
+          <div className="mt-1 pt-1">
             <button
               type="button"
               onClick={() => {

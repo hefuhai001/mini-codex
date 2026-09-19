@@ -18,7 +18,7 @@ import type { ChatMessage, ToolRun, ToolStatus } from "../types";
 
 function AssistantAvatar() {
   return (
-    <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border border-line bg-panel text-muted">
+    <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-elev text-muted">
       <SparkIcon className="size-3.5" />
     </span>
   );
@@ -29,7 +29,7 @@ function ReasoningBlock({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="mb-2 overflow-hidden rounded-lg border border-line bg-panel2">
+    <div className="mb-2 overflow-hidden rounded-lg bg-panel2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -40,7 +40,7 @@ function ReasoningBlock({ text }: { text: string }) {
         <span className="ml-auto font-mono text-[10px]">{text.length} 字</span>
       </button>
       {open && (
-        <pre className="max-h-56 overflow-auto border-t border-line px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-dim">
+        <pre className="max-h-56 overflow-auto px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-dim">
           {text}
         </pre>
       )}
@@ -70,7 +70,7 @@ function ToolCard({ tool }: { tool: ToolRun }) {
   const summaryText = typeof summary === "string" ? summary : "";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-panel">
+    <div className="overflow-hidden rounded-lg bg-panel2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -98,16 +98,16 @@ function ToolCard({ tool }: { tool: ToolRun }) {
       </button>
 
       {open && (
-        <div className="border-t border-line px-2.5 py-2">
+        <div className="px-2.5 py-2">
           <p className="mb-1 font-mono text-[10px] text-dim">参数</p>
-          <pre className="overflow-x-auto rounded border border-line bg-bg px-2 py-1.5 font-mono text-[10.5px] text-fg/80">
+          <pre className="overflow-x-auto rounded bg-bg px-2 py-1.5 font-mono text-[10.5px] text-fg/80">
             {JSON.stringify(tool.args, null, 2)}
           </pre>
 
           {tool.output !== undefined && (
             <>
               <p className="mt-2 mb-1 font-mono text-[10px] text-dim">结果</p>
-              <pre className="max-h-60 overflow-auto rounded border border-line bg-bg px-2 py-1.5 font-mono text-[10.5px] whitespace-pre-wrap text-fg/80">
+              <pre className="max-h-60 overflow-auto rounded bg-bg px-2 py-1.5 font-mono text-[10.5px] whitespace-pre-wrap text-fg/80">
                 {tool.output}
               </pre>
             </>
@@ -333,7 +333,7 @@ export default function MessageList({
           type="button"
           onClick={() => scrollToBottom("smooth")}
           title="回到底部"
-          className="absolute bottom-4 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-line bg-elev text-muted shadow-lg shadow-black/40 transition hover:text-fg"
+          className="absolute bottom-4 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-elev text-muted shadow-lg shadow-black/40 transition hover:text-fg"
         >
           <ArrowDownIcon className="size-4" />
         </button>

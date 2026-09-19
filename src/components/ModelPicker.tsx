@@ -67,7 +67,7 @@ export default function ModelPicker({
       {open && configured && (
         <div
           role="listbox"
-          className={`absolute right-0 z-30 max-h-[320px] w-[250px] overflow-y-auto rounded-xl border border-line bg-elev p-1 shadow-2xl shadow-black/50 ${
+          className={`absolute right-0 z-30 max-h-[320px] w-[250px] overflow-y-auto rounded-xl bg-panel p-1 shadow-2xl shadow-black/30 ${
             placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
           }`}
         >
