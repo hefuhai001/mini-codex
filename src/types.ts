@@ -58,11 +58,25 @@ export type ChatMessage = {
   tools?: ToolRun[];
 };
 
+/**
+ * 一个工作目录（项目）。id 直接用目录绝对路径：
+ * 移除后重新添加同一目录，能找回它名下的对话。
+ * 默认项目（未选择目录）的 id 是空字符串。
+ */
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  createdAt: number;
+};
+
 export type Conversation = {
   id: string;
   title: string;
   preview: string;
   updatedAt: number;
+  /** 归属的项目 id（目录路径）；空字符串或缺失表示默认项目 */
+  projectId?: string;
   messages: ChatMessage[];
 };
 

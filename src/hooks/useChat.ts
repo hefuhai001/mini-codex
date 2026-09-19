@@ -147,6 +147,7 @@ export function useChat(
         title: "新任务",
         preview: "还没有消息",
         updatedAt: Date.now(),
+        projectId: settings.activeProjectId,
         messages: [],
       };
       setConversations([fresh]);
@@ -156,7 +157,7 @@ export function useChat(
     if (!conversations.some((c) => c.id === activeId)) {
       setActiveId(conversations[0].id);
     }
-  }, [conversations, activeId]);
+  }, [conversations, activeId, settings.activeProjectId]);
 
   // 启动时恢复聊天记录
   useEffect(() => {
@@ -453,6 +454,8 @@ export function useChat(
 
       patch(conversationId, (c) => ({
         ...c,
+        // 老记录或兜底路径下补上归属，保证对话不游离在项目之外
+        projectId: c.projectId ?? latest.current.settings.activeProjectId,
         title: c.messages.length === 0 ? (text || attachments[0].name).slice(0, 20) : c.title,
         preview: summarize(text, attachments),
         updatedAt: Date.now(),
@@ -523,12 +526,14 @@ export function useChat(
     setGeneratingId(null);
   }, [patch]);
 
-  const newConversation = useCallback(() => {
+  /** projectId 缺省时使用当前激活的项目 */
+  const newConversation = useCallback((projectId?: string) => {
     const fresh: Conversation = {
       id: uid("c"),
       title: "新任务",
       preview: "还没有消息",
       updatedAt: Date.now(),
+      projectId: projectId ?? latest.current.settings.activeProjectId,
       messages: [],
     };
     setConversations((prev) => [fresh, ...prev]);
@@ -574,6 +579,7 @@ export function useChat(
       title: "新任务",
       preview: "还没有消息",
       updatedAt: Date.now(),
+      projectId: latest.current.settings.activeProjectId,
       messages: [],
     };
     setConversations([fresh]);

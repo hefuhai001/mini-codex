@@ -178,6 +178,8 @@ export function reviveSnapshot(raw: unknown): ChatSnapshot | null {
       title: asString(item.title, "未命名任务"),
       preview: asString(item.preview),
       updatedAt: asNumber(item.updatedAt, Date.now()),
+      // 老记录没有 projectId，归入默认项目
+      projectId: typeof item.projectId === "string" ? item.projectId : "",
       messages: item.messages
         .map(reviveMessage)
         .filter((message): message is ChatMessage => message !== null),

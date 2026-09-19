@@ -1,19 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChatIcon, PencilIcon, PlusIcon, SearchIcon, TerminalIcon, TrashIcon, XIcon } from "./Icons";
+import { ChatIcon, FolderIcon, PencilIcon, PlusIcon, SearchIcon, TerminalIcon, TrashIcon, XIcon } from "./Icons";
 import AccountMenu from "./AccountMenu";
+import ProjectSwitcher from "./ProjectSwitcher";
 import ThemeToggle from "./ThemeToggle";
 import { groupConversations, relativeTime } from "../utils";
-import type { Conversation } from "../types";
+import type { Conversation, Project } from "../types";
 
 type Props = {
   conversations: Conversation[];
   activeId: string;
   providerName: string;
   modelName: string;
+  projects: Project[];
+  activeProjectId: string;
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  onSwitchProject: (id: string) => void;
+  onNewInProject: (id: string) => void;
+  onAddProject: () => void;
+  onRemoveProject: (id: string) => void;
+  onRenameProject: (id: string, name: string) => void;
   onOpenSettings: () => void;
   onOpenConfigFile: () => void;
   onClearConversations: () => void;
@@ -24,10 +32,17 @@ export default function Sidebar({
   activeId,
   providerName,
   modelName,
+  projects,
+  activeProjectId,
   onSelect,
   onNew,
   onDelete,
   onRename,
+  onSwitchProject,
+  onNewInProject,
+  onAddProject,
+  onRemoveProject,
+  onRenameProject,
   onOpenSettings,
   onOpenConfigFile,
   onClearConversations,
@@ -67,7 +82,40 @@ export default function Sidebar({
     );
   }, [conversations, query]);
 
-  const groups = useMemo(() => groupConversations(filtered), [filtered]);
+  // 按项目分区：默认项目 + 每个已添加目录各一区，所有对话始终可见。
+  // 每区内再按时间分组；项目间按最近活动排序，当前项目排最前。
+  const sections = useMemo(() => {
+    const byProject = new Map<string, Conversation[]>();
+    for (const conversation of filtered) {
+      const key = conversation.projectId ?? "";
+      const list = byProject.get(key);
+      if (list) list.push(conversation);
+      else byProject.set(key, [conversation]);
+    }
+    const byLatest = (a: Conversation, b: Conversation) => b.updatedAt - a.updatedAt;
+
+    const sections: {
+      key: string;
+      label: string;
+      groups: ReturnType<typeof groupConversations>;
+    }[] = [];
+
+    const build = (key: string, label: string) => {
+      const list = (byProject.get(key) ?? []).sort(byLatest);
+      sections.push({ key, label, groups: groupConversations(list) });
+    };
+
+    const rest = projects
+      .map((project) => ({
+        project,
+        latest: Math.max(0, ...(byProject.get(project.id) ?? []).map((c) => c.updatedAt)),
+      }))
+      .sort((a, b) => b.latest - a.latest);
+
+    build("", "默认项目");
+    for (const { project } of rest) build(project.id, project.name);
+    return sections.map((s) => ({ ...s, active: s.key === activeProjectId }));
+  }, [filtered, projects, activeProjectId]);
 
   function startRename(conversation: Conversation) {
     setEditingId(conversation.id);
@@ -98,6 +146,16 @@ export default function Sidebar({
           <PlusIcon className="size-4" />
         </button>
       </div>
+
+      {/* 项目切换 */}
+      <ProjectSwitcher
+        projects={projects}
+        activeProjectId={activeProjectId}
+        onSwitch={onSwitchProject}
+        onAdd={onAddProject}
+        onRemove={onRemoveProject}
+        onRename={onRenameProject}
+      />
 
       {/* 搜索 */}
       <div className="px-3 pb-3">
@@ -131,22 +189,62 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* 会话列表 */}
+      {/* 会话列表：按项目分区 */}
       <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {groups.length === 0 && (
+        {sections.every((section) => section.groups.length === 0) && (
           <p className="px-3 py-6 text-center text-[12px] text-dim">
             {query ? `没有匹配「${query}」的任务` : "还没有任务"}
           </p>
         )}
 
-        {groups.map((group) => (
-          <div key={group.key} className="mb-3">
-            <p className="px-3 py-1.5 text-[11px] font-medium tracking-wider text-dim uppercase">
-              {group.label}
-            </p>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const active = item.id === activeId;
+        {sections.map((section) => (
+          <div key={section.key || "default"} className="mb-3">
+            {/* 项目分区头：点击切换项目（工作目录跟随），悬浮出现该项目的「新建任务」 */}
+            <button
+              type="button"
+              onClick={() => onSwitchProject(section.key)}
+              title={section.active ? "当前项目" : "切换到该项目"}
+              className={`group flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 transition ${
+                section.active ? "text-fg" : "text-dim hover:bg-panel2 hover:text-fg"
+              }`}
+            >
+              <FolderIcon
+                className={`size-3.5 shrink-0 ${section.active ? "text-brand" : ""}`}
+              />
+              <span className="min-w-0 flex-1 truncate text-left text-[11px] font-medium tracking-wider uppercase">
+                {section.label}
+              </span>
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onNewInProject(section.key);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onNewInProject(section.key);
+                  }
+                }}
+                title="在此项目中新建任务"
+                className="grid size-5 shrink-0 place-items-center rounded-md text-dim opacity-0 transition hover:bg-elev hover:text-fg group-hover:opacity-100"
+              >
+                <PlusIcon className="size-3" />
+              </span>
+            </button>
+
+            {section.groups.map((group) => (
+              <div key={group.key}>
+                {section.groups.length > 1 && (
+                  <p className="px-3 pt-1 pb-1 text-[10px] font-medium tracking-wider text-dim/70 uppercase">
+                    {group.label}
+                  </p>
+                )}
+                <ul className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const active = item.id === activeId;
 
                 if (confirmId === item.id) {
                   return (
@@ -250,8 +348,10 @@ export default function Sidebar({
                     </div>
                   </li>
                 );
-              })}
-            </ul>
+                })}
+              </ul>
+              </div>
+            ))}
           </div>
         ))}
       </nav>

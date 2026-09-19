@@ -20,6 +20,20 @@ pub struct Provider {
     pub models: Vec<String>,
 }
 
+/// 一个已添加的工作目录（项目）。id 直接用目录绝对路径，
+/// 移除后重新添加同一目录即可找回它名下的对话。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    /// 侧栏展示名，默认取目录名，可重命名
+    pub name: String,
+    /// 工作目录绝对路径
+    pub path: String,
+    #[serde(default)]
+    pub created_at: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -37,9 +51,15 @@ pub struct Settings {
     pub system_prompt: String,
     #[serde(default = "default_true")]
     pub stream: bool,
-    /// 当前选中的工作空间根目录（绝对路径）
+    /// 当前选中的工作空间根目录（绝对路径），跟随激活的项目
     #[serde(default)]
     pub workspace_path: String,
+    /// 已添加的项目列表（工作目录）
+    #[serde(default)]
+    pub projects: Vec<Project>,
+    /// 当前激活的项目 id（目录路径）；空表示默认项目（无工作目录）
+    #[serde(default)]
+    pub active_project_id: String,
     /// Agent 单次提问最多执行多少轮工具调用
     #[serde(default = "default_max_turns")]
     pub max_turns: u32,
@@ -82,6 +102,8 @@ impl Default for Settings {
             system_prompt: String::new(),
             stream: true,
             workspace_path: String::new(),
+            projects: Vec::new(),
+            active_project_id: String::new(),
             max_turns: default_max_turns(),
             shell: default_shell(),
             mode: default_mode(),

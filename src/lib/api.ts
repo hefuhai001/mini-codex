@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Project } from "../types";
 
 export type ProviderConfig = {
   id: string;
@@ -17,8 +18,12 @@ export type AppSettings = {
   systemPrompt: string;
   /** 关闭后改用一次性请求，兼容不支持 SSE 的厂商 */
   stream: boolean;
-  /** 当前工作空间根目录，空字符串表示未选择 */
+  /** 当前工作空间根目录，空字符串表示未选择；跟随激活项目 */
   workspacePath: string;
+  /** 已添加的项目（工作目录）列表 */
+  projects: Project[];
+  /** 当前激活的项目 id（目录路径），空表示默认项目 */
+  activeProjectId: string;
   /** Agent 单次提问最多执行多少轮工具调用 */
   maxTurns: number;
   /** 终端与 run_command 使用的 shell：auto | powershell | pwsh | cmd | bash */
@@ -36,6 +41,8 @@ export const defaultSettings = (): AppSettings => ({
   systemPrompt: "",
   stream: true,
   workspacePath: "",
+  projects: [],
+  activeProjectId: "",
   maxTurns: 12,
   shell: "auto",
   mode: "agent",
@@ -109,6 +116,7 @@ export async function loadSettings(): Promise<AppSettings> {
     ...defaultSettings(),
     ...raw,
     providers: raw.providers ?? [],
+    projects: raw.projects ?? [],
   };
 }
 

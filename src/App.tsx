@@ -39,7 +39,24 @@ export default function App() {
     let cancelled = false;
     loadSettings()
       .then((loaded) => {
-        if (!cancelled) setSettings(loaded);
+        if (cancelled) return;
+        // 旧版本只有单一的 workspacePath；迁移成一条项目记录
+        if (loaded.projects.length === 0 && loaded.workspacePath.trim()) {
+          const path = loaded.workspacePath;
+          loaded = {
+            ...loaded,
+            projects: [
+              {
+                id: path,
+                name: path.split(/[\\/]/).filter(Boolean).pop() ?? path,
+                path,
+                createdAt: Date.now(),
+              },
+            ],
+            activeProjectId: path,
+          };
+        }
+        setSettings(loaded);
       })
       .catch((error) => {
         if (!cancelled) setNotice(`读取配置失败：${String(error)}`);
@@ -114,6 +131,37 @@ export default function App() {
     }
   }, []);
 
+  const persist = useCallback((next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next).catch((error) => setNotice(`保存失败：${String(error)}`));
+  }, []);
+
+  /** 添加项目（工作目录）并激活；同一目录重复添加时只切换过去 */
+  const addProject = useCallback(
+    async (path: string) => {
+      const existing = settings.projects.find((p) => p.path === path);
+      if (existing) {
+        persist({ ...settings, activeProjectId: existing.id, workspacePath: existing.path });
+        setNotice(`已切换到项目 ${existing.name}`);
+        return;
+      }
+      const project = {
+        id: path,
+        name: path.split(/[\\/]/).filter(Boolean).pop() ?? path,
+        path,
+        createdAt: Date.now(),
+      };
+      persist({
+        ...settings,
+        projects: [...settings.projects, project],
+        activeProjectId: project.id,
+        workspacePath: project.path,
+      });
+      setNotice(`已添加项目 ${project.name}`);
+    },
+    [settings, persist],
+  );
+
   const pickWorkspace = useCallback(async () => {
     if (!isDesktop()) {
       setNotice("浏览器预览模式无法打开目录选择框，请在桌面端运行");
@@ -123,24 +171,74 @@ export default function App() {
       const selected = await open({
         directory: true,
         multiple: false,
-        title: "选择工作空间目录",
+        title: "选择项目目录",
       });
       if (typeof selected !== "string") return;
-
-      const next = { ...settings, workspacePath: selected };
-      setSettings(next);
-      await saveSettings(next);
-      setNotice(`工作空间已切换为 ${selected}`);
+      await addProject(selected);
     } catch (error) {
       setNotice(`选择目录失败：${String(error)}`);
     }
-  }, [settings]);
+  }, [addProject]);
 
-  const clearWorkspace = useCallback(() => {
-    const next = { ...settings, workspacePath: "" };
-    setSettings(next);
-    saveSettings(next).catch((error) => setNotice(`保存失败：${String(error)}`));
-  }, [settings]);
+  /** 切换项目：工作目录跟随切换，agent 的工具调用作用于该项目的目录 */
+  const switchProject = useCallback(
+    (id: string) => {
+      const project = settings.projects.find((p) => p.id === id) ?? null;
+      persist({
+        ...settings,
+        activeProjectId: project?.id ?? "",
+        workspacePath: project?.path ?? "",
+      });
+    },
+    [settings, persist],
+  );
+
+  /** 移除项目只把它从列表拿掉，名下的对话保留；重新添加同一目录即可找回 */
+  const removeProject = useCallback(
+    (id: string) => {
+      const projects = settings.projects.filter((p) => p.id !== id);
+      const deactivate = settings.activeProjectId === id;
+      persist({
+        ...settings,
+        projects,
+        ...(deactivate ? { activeProjectId: "", workspacePath: "" } : {}),
+      });
+      setNotice("项目已移除");
+    },
+    [settings, persist],
+  );
+
+  const renameProject = useCallback(
+    (id: string, name: string) => {
+      persist({
+        ...settings,
+        projects: settings.projects.map((p) => (p.id === id ? { ...p, name } : p)),
+      });
+    },
+    [settings, persist],
+  );
+
+  /** 点击对话时同步项目：对话属于哪个项目，工作目录就切到哪个项目 */
+  const selectConversation = useCallback(
+    (id: string) => {
+      const conversation = chat.conversations.find((c) => c.id === id);
+      const projectId = conversation?.projectId ?? "";
+      if (projectId !== (settings.activeProjectId ?? "")) {
+        switchProject(projectId);
+      }
+      chat.selectConversation(id);
+    },
+    [chat, settings.activeProjectId, switchProject],
+  );
+
+  /** 在指定项目里新建任务：工作目录一起切过去，保证后续对话发生在该项目 */
+  const newInProject = useCallback(
+    (id: string) => {
+      switchProject(id);
+      chat.newConversation(id);
+    },
+    [switchProject, chat],
+  );
 
   /** 打开右侧面板的某个功能；同一类功能复用已有 tab */
   const openPanelTab = useCallback(
@@ -190,6 +288,35 @@ export default function App() {
   const isEmpty = !active || active.messages.length === 0;
   const needsSetup = !chat.provider || !settings.activeModel;
 
+  // 侧栏只展示当前项目名下的对话（projectId 缺失视为默认项目）
+  const visibleConversations = useMemo(
+    () =>
+      chat.conversations.filter(
+        (c) => (c.projectId ?? "") === (settings.activeProjectId ?? ""),
+      ),
+    [chat.conversations, settings.activeProjectId],
+  );
+
+  // 切换项目后，把当前会话落到该项目：优先选它最近的对话，没有就新建一个
+  useEffect(() => {
+    if (chat.conversations.length === 0) return; // 空会话由 useChat 自己补建
+    if (active && (active.projectId ?? "") === (settings.activeProjectId ?? "")) return;
+    const first = visibleConversations[0];
+    if (first) {
+      chat.selectConversation(first.id);
+    } else {
+      chat.newConversation();
+    }
+  }, [
+    settings.activeProjectId,
+    chat.conversations,
+    chat.activeId,
+    chat.active,
+    chat.selectConversation,
+    chat.newConversation,
+    visibleConversations,
+  ]);
+
   // 把当前会话里所有工具产生的文件改动汇总给右侧面板
   const changes = useMemo<FileChange[]>(() => {
     const list: FileChange[] = [];
@@ -220,10 +347,17 @@ export default function App() {
         activeId={chat.activeId}
         providerName={providerName}
         modelName={settings.activeModel}
-        onSelect={chat.selectConversation}
+        projects={settings.projects}
+        activeProjectId={settings.activeProjectId}
+        onSelect={selectConversation}
         onNew={chat.newConversation}
         onDelete={chat.removeConversation}
         onRename={chat.renameConversation}
+        onSwitchProject={switchProject}
+        onNewInProject={newInProject}
+        onAddProject={pickWorkspace}
+        onRemoveProject={removeProject}
+        onRenameProject={renameProject}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenConfigFile={handleOpenConfigFile}
         onClearConversations={handleClearConversations}
@@ -292,7 +426,7 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           workspace={settings.workspacePath}
           onPickWorkspace={pickWorkspace}
-          onClearWorkspace={clearWorkspace}
+          onClearWorkspace={() => switchProject("")}
           mode={settings.mode}
           onModeChange={changeMode}
         />
