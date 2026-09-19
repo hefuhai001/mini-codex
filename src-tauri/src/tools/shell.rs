@@ -78,10 +78,13 @@ fn build_shell_command(kind: ShellKind, command: &str, work_dir: &Path) -> std::
             let program = if kind == ShellKind::Pwsh { "pwsh" } else { "powershell" };
             // 前缀固定占一行，用户命令从第 2 行开始，这样报错时行号指向用户自己的代码。
             // - OutputEncoding：统一成 UTF-8，避免 PowerShell 与子进程混用不同编码
+            // - ProgressPreference：非交互宿主下进度记录会以 CLIXML 格式混进 stderr
+            //   （例如首次加载模块时的「正在准备首次使用模块」），必须关掉
             // - CurrentUICulture：PowerShell 的错误消息跟随 UI culture，而中文系统上
             //   $PSUICulture 常常是 en-US，会导致报错变英文；跟 $PSCulture 对齐更符合直觉
             let script = format!(
                 "try {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8 }} catch {{ }}; \
+                 $ProgressPreference = 'SilentlyContinue'; \
                  [Threading.Thread]::CurrentThread.CurrentUICulture = $PSCulture\n{command}"
             );
             let mut inner = std::process::Command::new(program);
@@ -190,11 +193,40 @@ pub(crate) fn run_command_sync(
         cwd: workspace::to_relative(&root, &work_dir),
         shell: kind.label().to_string(),
         stdout: clamp(&decode_bytes(&stdout), MAX_COMMAND_OUTPUT_CHARS),
-        stderr: clamp(&decode_bytes(&stderr), MAX_COMMAND_OUTPUT_CHARS),
+        stderr: clamp(&strip_clixml(&decode_bytes(&stderr)), MAX_COMMAND_OUTPUT_CHARS),
         exit_code: status.and_then(|s| s.code()),
         timed_out,
         duration_ms: elapsed,
     })
+}
+
+/// 过滤 PowerShell 混进 stderr 的 CLIXML 序列化块。
+/// 进度/诊断记录在非交互宿主下会以 `#< CLIXML` 开头、`<Objs ...>` 的 XML 形式出现，
+/// 对用户完全是噪音；整块剔除而不是按行，避免 XML 多行内容漏进来。
+fn strip_clixml(stderr: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    let mut in_clixml = false;
+    for line in stderr.lines() {
+        if line.trim_start().starts_with("#< CLIXML") {
+            in_clixml = true;
+            continue;
+        }
+        if in_clixml {
+            // CLIXML 块以 "</Objs>" 结束
+            if line.contains("</Objs>") {
+                in_clixml = false;
+            }
+            continue;
+        }
+        kept.push(line);
+    }
+    // 剔除后可能留下连续空行，压成一段
+    let text = kept.join("\n");
+    if text.trim().is_empty() {
+        String::new()
+    } else {
+        text.trim_end_matches('\n').to_string()
+    }
 }
 
 /* --------------------------------------------------------------------- */
