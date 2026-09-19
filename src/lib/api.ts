@@ -142,6 +142,14 @@ export async function openDataDir(): Promise<void> {
   await invoke("open_data_dir");
 }
 
+/** 用系统文件管理器（Windows 资源管理器）打开指定目录 */
+export async function openProjectDir(path: string): Promise<void> {
+  if (!isDesktop()) {
+    throw new Error("浏览器预览模式无法打开系统文件管理器");
+  }
+  await invoke("open_project_dir", { path });
+}
+
 /* ------------------------------ 聊天记录 ------------------------------ */
 
 const CHAT_STORAGE_KEY = "codex.conversations";

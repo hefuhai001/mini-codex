@@ -143,6 +143,20 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     Ok(())
 }
 
+/// 用系统文件管理器（Windows 下是资源管理器）打开指定目录
+#[tauri::command]
+pub fn open_project_dir(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let dir = std::path::PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(format!("目录不存在：{path}"));
+    }
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| format!("打开目录失败：{e}"))
+}
+
 /// 返回配置文件绝对路径，方便用户在界面里直接打开查看
 #[tauri::command]
 pub fn settings_file_path(app: AppHandle) -> Result<String, String> {

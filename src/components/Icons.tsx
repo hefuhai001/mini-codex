@@ -296,6 +296,16 @@ export function FilesIcon(props: IconProps) {
   );
 }
 
+/** Windows 文件资源管理器样式的文件夹图标 */
+export function ExplorerIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5v2H3.5Z" />
+      <path d="M3.5 8.5V18A1.5 1.5 0 0 0 5 19.5h14A1.5 1.5 0 0 0 20.5 18v-7A1.5 1.5 0 0 0 19 9.5H5.2a1.8 1.8 0 0 0-1.7 1.2Z" />
+    </svg>
+  );
+}
+
 export function ToolIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>

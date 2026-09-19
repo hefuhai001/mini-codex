@@ -6,7 +6,7 @@ import Composer from "./components/Composer";
 import SidePanel, { type PanelTab, type PanelTabKind } from "./components/SidePanel";
 import SettingsDialog from "./components/SettingsDialog";
 import EmptyState from "./components/EmptyState";
-import { AlertIcon, PanelRightIcon } from "./components/Icons";
+import { AlertIcon, ExplorerIcon, PanelRightIcon } from "./components/Icons";
 import { useChat } from "./hooks/useChat";
 import {
   defaultSettings,
@@ -14,6 +14,7 @@ import {
   loadSettings,
   saveSettings,
   openDataDir,
+  openProjectDir,
   type AppSettings,
 } from "./lib/api";
 import { uid } from "./utils";
@@ -240,6 +241,19 @@ export default function App() {
     [switchProject, chat],
   );
 
+  /** 用系统文件管理器（Windows 资源管理器）打开当前项目的目录 */
+  const handleOpenProjectInExplorer = useCallback(async () => {
+    if (!settings.workspacePath) {
+      setNotice("还没有选择项目目录，先在左侧添加一个项目吧");
+      return;
+    }
+    try {
+      await openProjectDir(settings.workspacePath);
+    } catch (error) {
+      setNotice(`打开目录失败：${String(error)}`);
+    }
+  }, [settings.workspacePath]);
+
   /** 打开右侧面板的某个功能；同一类功能复用已有 tab */
   const openPanelTab = useCallback(
     (kind: PanelTabKind, path?: string) => {
@@ -381,6 +395,18 @@ export default function App() {
           )}
 
           <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleOpenProjectInExplorer}
+              title={
+                settings.workspacePath
+                  ? `在文件资源管理器中打开\n${settings.workspacePath}`
+                  : "先选择项目目录"
+              }
+              className="grid size-7 place-items-center rounded-lg text-muted transition hover:bg-elev hover:text-fg"
+            >
+              <ExplorerIcon className="size-4" />
+            </button>
             <button
               type="button"
               onClick={() => setPanelOpen((v) => !v)}
