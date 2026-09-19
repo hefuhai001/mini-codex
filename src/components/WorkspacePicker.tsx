@@ -19,7 +19,7 @@ export default function WorkspacePicker({ workspace, onPick, onClear }: Props) {
         type="button"
         onClick={onPick}
         title="选择一个本地目录作为工作空间，之后我才能读写文件"
-        className="flex items-center gap-1.5 rounded-lg bg-panel2 px-2.5 py-1 text-[11.5px] text-muted transition hover:bg-elev hover:text-fg"
+        className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-panel2 px-2.5 py-1 text-[11.5px] text-muted transition hover:bg-elev hover:text-fg"
       >
         <FolderIcon className="size-3.5" />
         选择工作空间
@@ -34,7 +34,7 @@ export default function WorkspacePicker({ workspace, onPick, onClear }: Props) {
         type="button"
         onClick={onPick}
         title={`点击更换工作空间\n${workspace}`}
-        className="max-w-[160px] shrink-0 truncate text-fg/90 transition hover:text-fg"
+        className="max-w-[160px] shrink-0 cursor-pointer truncate text-fg/90 transition hover:text-fg"
       >
         {baseName(workspace)}
       </button>
@@ -43,7 +43,7 @@ export default function WorkspacePicker({ workspace, onPick, onClear }: Props) {
         type="button"
         onClick={onClear}
         title="移除工作空间"
-        className="grid size-4 shrink-0 place-items-center rounded-full text-dim transition hover:bg-line2 hover:text-fg"
+        className="grid size-4 shrink-0 cursor-pointer place-items-center rounded-full text-dim transition hover:bg-line2 hover:text-fg"
       >
         <XIcon className="size-2.5" />
       </button>

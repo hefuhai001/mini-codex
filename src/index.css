@@ -432,6 +432,12 @@ html.theme-switching *::after {
     overflow: hidden;
   }
 
+  /* Tailwind v4 的 preflight 不再默认给按钮 pointer，这里统一补上 */
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
   ::selection {
     background: color-mix(in oklab, var(--color-brand) 40%, transparent);
   }
