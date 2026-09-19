@@ -63,7 +63,7 @@ export default function ProjectSwitcher({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={active?.path || "未选择工作目录"}
-        className="flex w-full items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-left transition hover:bg-elev"
+        className="flex w-full items-center gap-2 rounded-lg bg-panel px-2.5 py-1.5 text-left transition hover:bg-elev"
       >
         <FolderIcon className="size-3.5 shrink-0 text-brand" />
         <span className="min-w-0 flex-1">

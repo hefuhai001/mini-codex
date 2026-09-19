@@ -128,7 +128,7 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="flex w-[264px] shrink-0 flex-col overflow-hidden rounded-2xl bg-panel">
+    <aside className="flex w-[264px] shrink-0 flex-col">
       {/* 顶部：应用标识 + 新会话 */}
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
         <div className="flex items-center gap-2 px-1">
@@ -159,7 +159,7 @@ export default function Sidebar({
 
       {/* 搜索 */}
       <div className="px-3 pb-3">
-        <div className="flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 transition focus-within:bg-elev">
+        <div className="flex items-center gap-2 rounded-lg bg-panel px-2.5 py-1.5 transition focus-within:bg-elev">
           <SearchIcon className="size-3.5 shrink-0 text-dim" />
           <input
             ref={searchRef}
@@ -205,7 +205,7 @@ export default function Sidebar({
               onClick={() => onSwitchProject(section.key)}
               title={section.active ? "当前项目" : "切换到该项目"}
               className={`group flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 transition ${
-                section.active ? "text-fg" : "text-dim hover:bg-panel2 hover:text-fg"
+                section.active ? "text-fg" : "text-dim hover:bg-panel hover:text-fg"
               }`}
             >
               <FolderIcon
@@ -249,7 +249,7 @@ export default function Sidebar({
                 if (confirmId === item.id) {
                   return (
                     <li key={item.id}>
-                      <div className="rounded-lg bg-panel2 px-3 py-2">
+                      <div className="rounded-lg bg-panel px-3 py-2">
                         <p className="text-[12px] text-fg">删除这个任务？</p>
                         <p className="mt-0.5 truncate text-[11px] text-dim">{item.title}</p>
                         <div className="mt-2 flex gap-1.5">
@@ -288,7 +288,7 @@ export default function Sidebar({
                           if (event.key === "Enter") commitRename();
                           if (event.key === "Escape") setEditingId(null);
                         }}
-                        className="w-full rounded-lg border border-line2 bg-panel2 px-3 py-2 text-[13px] text-fg outline-none"
+                        className="w-full rounded-lg bg-panel px-3 py-2 text-[13px] text-fg outline-none"
                       />
                     </li>
                   );
@@ -298,7 +298,7 @@ export default function Sidebar({
                   <li key={item.id}>
                     <div
                       className={`group flex items-start gap-2 rounded-lg px-3 py-2 transition ${
-                        active ? "bg-elev" : "hover:bg-panel2"
+                        active ? "bg-panel" : "hover:bg-panel"
                       }`}
                     >
                       <button
@@ -357,7 +357,7 @@ export default function Sidebar({
       </nav>
 
       {/* 底部：账号（模型设置入口）+ 外观切换 */}
-      <div className="flex items-center gap-1 bg-panel2/60 p-2">
+      <div className="flex items-center gap-1 p-2">
         <div className="min-w-0 flex-1">
           <AccountMenu
             providerName={providerName}
