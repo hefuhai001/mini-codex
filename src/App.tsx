@@ -447,12 +447,10 @@ export default function App() {
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-panel">
         {isEmpty ? (
-          /* 空状态：Hero 居中，输入框紧随其下并放大；发第一条消息后过渡到底部 */
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6">
-              <EmptyState needsSetup={needsSetup} onOpenSettings={() => setSettingsOpen(true)} />
-            </div>
-            <div className="animate-rise shrink-0 pt-2 pb-8">
+          /* 空状态：标题与输入框作为一个整体垂直居中；发消息后过渡到底部 */
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-4">
+            <EmptyState needsSetup={needsSetup} onOpenSettings={() => setSettingsOpen(true)} />
+            <div className="animate-rise mt-6 w-full max-w-3xl">
               <Composer
                 key={chat.activeId}
                 draft={active ? (chat.drafts[active.id] ?? "") : ""}
