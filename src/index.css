@@ -453,4 +453,13 @@ html.theme-switching *::after {
   *::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  /* 横向滚动的 tab 栏等场景：隐藏滚动条，靠滚轮/拖拽滚动 */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
 }

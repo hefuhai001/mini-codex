@@ -208,6 +208,24 @@ export default function SidePanel({
     [onOpen],
   );
 
+  // tab 栏隐藏了横向滚动条，滚轮默认滚不动它；把纵向滚轮转成横向滚动。
+  // 用非 passive 的原生监听，才能在滚动后拦住事件，避免穿透到别处
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const onWheel = (event: WheelEvent) => {
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (delta === 0) return;
+      const before = bar.scrollLeft;
+      bar.scrollLeft += delta;
+      // 已经滚到头就放行，不拦截
+      if (bar.scrollLeft !== before) event.preventDefault();
+    };
+    bar.addEventListener("wheel", onWheel, { passive: false });
+    return () => bar.removeEventListener("wheel", onWheel);
+  }, []);
+
   // 固定引用，否则 FileBrowser 的 memo 会因为每次渲染都换新函数而失效
   const openFile = useCallback((path: string) => openTab("file", path), [openTab]);
 
@@ -244,7 +262,10 @@ export default function SidePanel({
 
       {/* tab 栏 */}
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div
+          ref={tabBarRef}
+          className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        >
           {tabs.map((tab) => {
             const Icon = TAB_ICON[tab.kind];
             const active = tab.id === activeTabId && !showMenu;
