@@ -52,8 +52,8 @@ const MIN_WIDTH = 280;
 const MAX_WIDTH = 900;
 /** 中间对话区至少要留下的宽度，防止面板被拖到把对话区挤没 */
 const MIN_MAIN_WIDTH = 360;
-/** 量不到左侧占用宽度时的兜底值，与 Sidebar 的 w-[264px] 保持一致 */
-const FALLBACK_LEFT_WIDTH = 264;
+/** 量不到左侧占用宽度时的兜底值，与 Sidebar 的 w-[212px] 保持一致 */
+const FALLBACK_LEFT_WIDTH = 212;
 
 /**
  * 测量面板左侧被其它区域（会话栏）占用的宽度。

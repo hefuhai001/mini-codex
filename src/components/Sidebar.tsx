@@ -128,7 +128,7 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="flex w-[264px] shrink-0 flex-col">
+    <aside className="flex w-[212px] shrink-0 flex-col">
       {/* 顶部：应用标识 + 新会话 */}
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
         <div className="flex items-center gap-2 px-1">
@@ -297,7 +297,7 @@ export default function Sidebar({
                 return (
                   <li key={item.id}>
                     <div
-                      className={`group flex items-start gap-2 rounded-lg px-3 py-2 transition ${
+                      className={`group relative flex items-start gap-2 rounded-lg py-1.5 pr-2 pl-3 transition ${
                         active ? "bg-panel" : "hover:bg-panel"
                       }`}
                     >
@@ -310,24 +310,28 @@ export default function Sidebar({
                         <ChatIcon
                           className={`mt-0.5 size-3.5 shrink-0 ${active ? "text-fg" : "text-dim"}`}
                         />
+                        {/* 标题与时间同排，把原来的三行压成两行 */}
                         <span className="min-w-0 flex-1">
-                          <span
-                            className={`block truncate text-[13px] ${
-                              active ? "text-fg" : "text-fg/80"
-                            }`}
-                          >
-                            {item.title}
+                          <span className="flex items-baseline gap-1.5">
+                            <span
+                              className={`min-w-0 flex-1 truncate text-[13px] ${
+                                active ? "text-fg" : "text-fg/80"
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] text-dim/80">
+                              {relativeTime(item.updatedAt)}
+                            </span>
                           </span>
                           <span className="mt-0.5 block truncate text-[11px] text-dim">
                             {item.preview}
                           </span>
-                          <span className="mt-0.5 block font-mono text-[10px] text-dim/80">
-                            {relativeTime(item.updatedAt)}
-                          </span>
                         </span>
                       </button>
 
-                      <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                      {/* 操作按钮浮在右上角，不参与横向排版，窄栏下标题也不会被挤掉 */}
+                      <span className="absolute top-1 right-1 flex items-center gap-0.5 rounded-md bg-panel pl-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                         <button
                           type="button"
                           onClick={() => startRename(item)}
