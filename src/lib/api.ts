@@ -9,6 +9,42 @@ export type ProviderConfig = {
   models: string[];
 };
 
+/** 一个外部 MCP 服务。字段用 camelCase 与 Rust 侧 `McpServer` 对齐。 */
+export type McpServerConfig = {
+  id: string;
+  /** 展示名，同时决定工具名前缀 mcp__<slug>__<tool> */
+  name: string;
+  /** 关闭后不会连接，也不会注册工具 */
+  enabled: boolean;
+  /** http（Streamable HTTP）| stdio */
+  transport: "http" | "stdio";
+  /** http 传输的服务地址 */
+  url: string;
+  /** 可选，会以 Authorization: Bearer <token> 发送 */
+  authToken: string;
+  /** stdio 传输要拉起的命令 */
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  /** 规划 / 只读模式下是否也允许调用该服务的工具 */
+  readOnly: boolean;
+};
+
+/** 「测试连接」返回的服务信息与工具清单 */
+export type McpToolInfo = {
+  name: string;
+  description: string;
+  readOnly: boolean;
+};
+
+export type McpTestResult = {
+  serverName: string;
+  serverVersion: string;
+  protocolVersion: string;
+  instructions: string;
+  tools: McpToolInfo[];
+};
+
 export type AppSettings = {
   providers: ProviderConfig[];
   activeProviderId: string;
@@ -30,6 +66,8 @@ export type AppSettings = {
   shell: string;
   /** Agent 工作模式：agent | plan | readonly */
   mode: string;
+  /** 外部 MCP 服务列表，工具在 Agent 运行时动态注册 */
+  mcpServers: McpServerConfig[];
 };
 
 export const defaultSettings = (): AppSettings => ({
@@ -46,6 +84,7 @@ export const defaultSettings = (): AppSettings => ({
   maxTurns: 12,
   shell: "auto",
   mode: "agent",
+  mcpServers: [],
 });
 
 /**
@@ -105,7 +144,13 @@ export async function loadSettings(): Promise<AppSettings> {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultSettings();
     try {
-      return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<AppSettings>) };
+      const stored = JSON.parse(raw) as Partial<AppSettings>;
+      return {
+        ...defaultSettings(),
+        ...stored,
+        projects: stored.projects ?? [],
+        mcpServers: (stored.mcpServers ?? []).map(normalizeMcpServer),
+      };
     } catch {
       return defaultSettings();
     }
@@ -117,6 +162,22 @@ export async function loadSettings(): Promise<AppSettings> {
     ...raw,
     providers: raw.providers ?? [],
     projects: raw.projects ?? [],
+    mcpServers: (raw.mcpServers ?? []).map(normalizeMcpServer),
+  };
+}
+
+/** 补全 MCP 服务的缺省字段，避免旧配置里缺项导致渲染报错 */
+export function normalizeMcpServer(server: McpServerConfig): McpServerConfig {
+  return {
+    ...server,
+    enabled: server.enabled ?? true,
+    transport: server.transport === "stdio" ? "stdio" : "http",
+    url: server.url ?? "",
+    authToken: server.authToken ?? "",
+    command: server.command ?? "",
+    args: server.args ?? [],
+    env: server.env ?? {},
+    readOnly: server.readOnly ?? false,
   };
 }
 
@@ -207,6 +268,19 @@ export async function testProvider(provider: ProviderConfig, model: string): Pro
     return "浏览器预览模式跳过真实请求，请在桌面端测试";
   }
   return invoke<string>("test_provider", { provider, model });
+}
+
+/* ------------------------------ MCP 服务 ------------------------------ */
+
+/**
+ * 连接一次 MCP 服务：握手 + 拉取工具列表。
+ * 既用于设置里的「测试连接」，也是排查配置问题的第一手段。
+ */
+export async function testMcpServer(server: McpServerConfig): Promise<McpTestResult> {
+  if (!isDesktop()) {
+    throw new Error("浏览器预览模式无法连接 MCP 服务，请在桌面端运行");
+  }
+  return invoke<McpTestResult>("mcp_test_server", { server });
 }
 
 /* ------------------------------ 对话流 ------------------------------ */
@@ -495,6 +569,8 @@ export type AgentRunRequest = {
   maxTurns: number;
   workspace: string;
   shell: string;
+  /** 启用的 MCP 服务，后端会在开跑前连接并注册它们的工具 */
+  mcpServers: McpServerConfig[];
 };
 
 /** 浏览器预览模式下的假事件流，保证界面在没连后端时也能走通 */

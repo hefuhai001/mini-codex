@@ -23,6 +23,26 @@ export const TOOL_META: Record<string, ToolMeta> = {
   run_command: { label: "执行命令", summaryKey: "command" },
 };
 
+/** 外部 MCP 工具的统一前缀，与后端 `mcp/registry` 生成的名字保持一致 */
+export const MCP_TOOL_PREFIX = "mcp__";
+
+/**
+ * MCP 工具名形如 `mcp__<服务 slug>__<工具名>`，
+ * 卡片上显示成「服务 · 工具」，比裸函数名好读。
+ */
+export function mcpToolParts(name: string): { server: string; tool: string } | null {
+  if (!name.startsWith(MCP_TOOL_PREFIX)) return null;
+  const rest = name.slice(MCP_TOOL_PREFIX.length);
+  const index = rest.indexOf("__");
+  if (index < 0) return { server: rest, tool: rest };
+  return {
+    server: rest.slice(0, index),
+    tool: rest.slice(index + 2) || rest.slice(0, index),
+  };
+}
+
 export function toolLabel(name: string): string {
+  const mcp = mcpToolParts(name);
+  if (mcp) return `${mcp.server} · ${mcp.tool}`;
   return TOOL_META[name]?.label ?? name;
 }

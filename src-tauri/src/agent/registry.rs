@@ -6,6 +6,7 @@
 use serde_json::{json, Value};
 
 use super::mode::AgentMode;
+use crate::mcp::{self, McpBinding};
 use crate::tools::fs::{self as fs_tools, FileChange};
 use crate::tools::search as search_tools;
 use crate::tools::shell as shell_tools;
@@ -25,6 +26,8 @@ pub const ALL_TOOLS: &[&str] = &[
 pub struct ToolContext<'a> {
     pub workspace: &'a str,
     pub shell: &'a str,
+    /// 本次运行已登记的外部 MCP 工具
+    pub mcp: &'a [McpBinding],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,11 +96,14 @@ impl ToolOutcome {
 
 /* ------------------------------ schema ------------------------------ */
 
-/// 当前模式下允许使用的工具，OpenAI function calling 格式
-pub fn schemas(mode: AgentMode) -> Value {
+/// 当前模式下允许使用的工具，OpenAI function calling 格式。
+///
+/// 内置工具按模式白名单过滤；MCP 工具默认只在 Agent 模式暴露，
+/// 除非该服务被标记为只读（`read_only`），此时规划 / 只读模式也能用。
+pub fn schemas(mode: AgentMode, mcp: &[McpBinding]) -> Value {
     let allowed = mode.allowed_tools();
     let all = all_schemas();
-    let list: Vec<Value> = all
+    let mut list: Vec<Value> = all
         .into_iter()
         .filter(|item| {
             item.pointer("/function/name")
@@ -106,6 +112,13 @@ pub fn schemas(mode: AgentMode) -> Value {
                 .unwrap_or(false)
         })
         .collect();
+
+    for binding in mcp {
+        if mode.can_write() || binding.read_only {
+            list.push(binding.schema.clone());
+        }
+    }
+
     Value::Array(list)
 }
 
@@ -229,10 +242,41 @@ fn all_schemas() -> Vec<Value> {
 /* ------------------------------ 执行入口 ------------------------------ */
 
 /// 执行一次工具调用。所有文件操作都会经过工作区沙箱的路径校验。
-pub fn execute(mode: AgentMode, name: &str, args: &Value, ctx: &ToolContext) -> ToolOutcome {
+///
+/// 名字命中已登记的 MCP 工具时走远端调用，其余交给内置实现。
+pub async fn execute(
+    mode: AgentMode,
+    name: &str,
+    args: &Value,
+    ctx: &ToolContext<'_>,
+) -> ToolOutcome {
+    if let Some(binding) = ctx.mcp.iter().find(|item| item.exposed == name) {
+        return run_mcp(mode, binding, args).await;
+    }
+
     match run(mode, name, args, ctx) {
         Ok(outcome) => outcome,
         Err(message) => ToolOutcome::failed(format!("工具执行失败：{message}"), message),
+    }
+}
+
+/// 调用外部 MCP 服务上的工具
+async fn run_mcp(mode: AgentMode, binding: &McpBinding, args: &Value) -> ToolOutcome {
+    if !mode.can_write() && !binding.read_only {
+        return ToolOutcome::denied(
+            format!(
+                "当前是 {} 模式，MCP 工具 {} 可能产生副作用，已拒绝调用。请改用只读工具，或在回答里提示用户切换模式。",
+                mode.label(),
+                binding.exposed
+            ),
+            format!("{} 在 {} 模式下不可用", binding.exposed, mode.label()),
+        );
+    }
+
+    match mcp::call_tool(&binding.server, &binding.tool, args).await {
+        Ok(result) if !result.is_error => ToolOutcome::ok(result.text),
+        Ok(result) => ToolOutcome::failed(result.text, "MCP 工具返回错误"),
+        Err(message) => ToolOutcome::failed(format!("调用 MCP 工具失败：{message}"), message),
     }
 }
 

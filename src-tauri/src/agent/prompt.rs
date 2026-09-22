@@ -4,7 +4,12 @@
 
 use super::mode::AgentMode;
 
-pub fn build_system_prompt(user_prompt: &str, workspace: &str, mode: AgentMode) -> String {
+pub fn build_system_prompt(
+    user_prompt: &str,
+    workspace: &str,
+    mode: AgentMode,
+    mcp_tools: usize,
+) -> String {
     let mut parts: Vec<String> = Vec::new();
 
     if !user_prompt.trim().is_empty() {
@@ -13,7 +18,10 @@ pub fn build_system_prompt(user_prompt: &str, workspace: &str, mode: AgentMode) 
 
     parts.push(identity(mode).to_string());
     parts.push(react_rules(mode));
-    parts.push(workspace_rules(workspace, mode));
+    parts.push(workspace_rules(workspace, mode, mcp_tools));
+    if mcp_tools > 0 {
+        parts.push(mcp_rules(mcp_tools));
+    }
     parts.push(wrap_up(mode).to_string());
 
     parts.join("\n\n")
@@ -57,11 +65,17 @@ fn react_rules(mode: AgentMode) -> String {
     format!("你的工作方式是「思考 → 行动 → 观察」的循环：\n{loop_desc}")
 }
 
-fn workspace_rules(workspace: &str, mode: AgentMode) -> String {
+fn workspace_rules(workspace: &str, mode: AgentMode, mcp_tools: usize) -> String {
     if workspace.trim().is_empty() {
-        return "当前没有选择工作空间：你无法访问任何文件，也无法执行命令。\
-                请基于用户已给出的信息作答，并提示对方先在界面上选择一个工作空间。"
-            .to_string();
+        return if mcp_tools > 0 {
+            "当前没有选择工作空间：文件与命令类工具不可用，但外部 MCP 工具仍然可以调用。\
+             如果任务本身需要读写文件，请提示用户先在界面上选择一个工作空间。"
+                .to_string()
+        } else {
+            "当前没有选择工作空间：你无法访问任何文件，也无法执行命令。\
+             请基于用户已给出的信息作答，并提示对方先在界面上选择一个工作空间。"
+                .to_string()
+        };
     }
 
     let mut lines = vec![
@@ -91,6 +105,15 @@ fn workspace_rules(workspace: &str, mode: AgentMode) -> String {
     }
 
     lines.join("\n")
+}
+
+/// 用户挂了外部 MCP 服务时的额外说明
+fn mcp_rules(count: usize) -> String {
+    format!(
+        "本次还注册了 {count} 个外部 MCP 工具，函数名以 `mcp__` 开头，描述里带 [MCP · 服务名]。\
+         它们运行在别的进程或机器上，不受本工作空间沙箱约束，按需调用即可，\
+         但不要用它们去绕开用户设定的工作空间范围。"
+    )
 }
 
 fn wrap_up(mode: AgentMode) -> &'static str {

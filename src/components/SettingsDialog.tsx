@@ -14,7 +14,24 @@ import {
   XIcon,
 } from "./Icons";
 import { PROVIDER_PRESETS, createProvider } from "../lib/providers";
-import { listModels, testProvider, type AppSettings, type ProviderConfig } from "../lib/api";
+import {
+  listModels,
+  testMcpServer,
+  testProvider,
+  type AppSettings,
+  type McpServerConfig,
+  type McpTestResult,
+  type ProviderConfig,
+} from "../lib/api";
+import {
+  MCP_PRESETS,
+  createMcpServer,
+  describeMcpServer,
+  formatArgs,
+  formatEnv,
+  parseArgs,
+  parseEnv,
+} from "../lib/mcp";
 
 type Props = {
   open: boolean;
@@ -26,6 +43,7 @@ type Props = {
 type Feedback = { tone: "ok" | "error" | "info"; text: string } | null;
 
 const GENERAL = "__general__";
+const MCP = "__mcp__";
 
 const SHELL_OPTIONS = [
   { value: "auto", label: "自动", desc: "Windows 用 PowerShell，其它平台用 sh" },
@@ -86,7 +104,14 @@ export default function SettingsDialog({ open, settings, onClose, onSave }: Prop
   if (!open) return null;
 
   const selected = draft.providers.find((p) => p.id === selectedId) ?? null;
-  const isGeneral = selectedId === GENERAL || !selected;
+  const isMcp = selectedId === MCP;
+  const isGeneral = !isMcp && (selectedId === GENERAL || !selected);
+  // 旧版本配置文件里可能没有这个字段
+  const mcpServers = draft.mcpServers ?? [];
+
+  function patchMcpServers(next: McpServerConfig[]) {
+    setDraft((prev) => ({ ...prev, mcpServers: next }));
+  }
 
   function patchProvider(id: string, patch: Partial<ProviderConfig>) {
     setDraft((prev) => ({
@@ -172,6 +197,20 @@ export default function SettingsDialog({ open, settings, onClose, onSave }: Prop
       return;
     }
 
+    const brokenMcp = mcpServers.find((server) =>
+      server.transport === "stdio" ? !server.command.trim() : !server.url.trim(),
+    );
+    if (brokenMcp) {
+      setSelectedId(MCP);
+      setFeedback({
+        tone: "error",
+        text: `MCP 服务「${brokenMcp.name || "未命名"}」${
+          brokenMcp.transport === "stdio" ? "还没有填写启动命令" : "还没有填写服务地址"
+        }`,
+      });
+      return;
+    }
+
     setBusy("save");
     try {
       await onSave(draft);
@@ -191,7 +230,7 @@ export default function SettingsDialog({ open, settings, onClose, onSave }: Prop
         {/* 头部 */}
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
           <GearIcon className="size-4 text-muted" />
-          <span className="text-[13px] font-medium">模型与厂商设置</span>
+          <span className="text-[13px] font-medium">设置</span>
           <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-[10px] text-dim">
             {activeProvider ? `${activeProvider.name} · ${draft.activeModel || "未选模型"}` : "未配置"}
           </span>
@@ -266,6 +305,26 @@ export default function SettingsDialog({ open, settings, onClose, onSave }: Prop
               <button
                 type="button"
                 onClick={() => {
+                  setSelectedId(MCP);
+                  setAdding(false);
+                  setFeedback(null);
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
+                  isMcp ? "bg-elev text-fg" : "text-muted hover:bg-panel2 hover:text-fg"
+                }`}
+              >
+                <PlugIcon className="size-3.5" />
+                MCP 服务
+                {mcpServers.length > 0 && (
+                  <span className="ml-auto rounded-full bg-panel2 px-1.5 text-[10px] text-dim">
+                    {mcpServers.filter((item) => item.enabled).length}/{mcpServers.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setSelectedId(GENERAL);
                   setAdding(false);
                   setFeedback(null);
@@ -306,6 +365,8 @@ export default function SettingsDialog({ open, settings, onClose, onSave }: Prop
                   ))}
                 </ul>
               </div>
+            ) : isMcp ? (
+              <McpPane servers={mcpServers} onChange={patchMcpServers} />
             ) : isGeneral ? (
               <GeneralPane draft={draft} onChange={setDraft} />
             ) : selected ? (
@@ -756,5 +817,316 @@ function GeneralPane({
         </span>
       </label>
     </div>
+  );
+}
+
+/* ------------------------------ MCP 服务 ------------------------------ */
+
+function McpPane({
+  servers,
+  onChange,
+}: {
+  servers: McpServerConfig[];
+  onChange: (next: McpServerConfig[]) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-[13px] font-medium">MCP 服务</h3>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-dim">
+          接入外部 MCP（Model Context Protocol）服务。每次任务开始时会连接所有已启用的服务，
+          把其中的工具以 <span className="font-mono text-fg/80">mcp__服务__工具</span> 的名字
+          一起交给模型，调用结果自动回灌进对话。
+        </p>
+      </div>
+
+      <div>
+        <span className="text-[11.5px] text-muted">从模板添加</span>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {MCP_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              title={preset.hint}
+              onClick={() => onChange([...servers, createMcpServer(preset)])}
+              className="flex items-center gap-1.5 rounded-lg border border-line bg-panel2 px-2.5 py-1 text-[11.5px] text-muted transition hover:border-line2 hover:text-fg"
+            >
+              <PlusIcon className="size-3" />
+              {preset.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {servers.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-[11.5px] text-dim">
+          还没有配置 MCP 服务。可以先从上面的模板加一个，再按需修改。
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {servers.map((server) => (
+            <McpServerCard
+              key={server.id}
+              server={server}
+              onChange={(patch) =>
+                onChange(
+                  servers.map((item) => (item.id === server.id ? { ...item, ...patch } : item)),
+                )
+              }
+              onRemove={() => onChange(servers.filter((item) => item.id !== server.id))}
+            />
+          ))}
+        </div>
+      )}
+
+      <p className="text-[10.5px] leading-relaxed text-dim">
+        服务连接失败不会中断任务，只会在对话里提示一次并跳过它的工具。
+        配置与鉴权 Token 都只保存在本机的 settings.json 里。
+      </p>
+    </div>
+  );
+}
+
+function McpServerCard({
+  server,
+  onChange,
+  onRemove,
+}: {
+  server: McpServerConfig;
+  onChange: (patch: Partial<McpServerConfig>) => void;
+  onRemove: () => void;
+}) {
+  // 参数与环境变量用多行文本编辑：这里保存原始文本，
+  // 否则刚敲下的换行会被立刻解析掉，光标位置跟着乱跳。
+  const [argsText, setArgsText] = useState(() => formatArgs(server.args));
+  const [envText, setEnvText] = useState(() => formatEnv(server.env));
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<McpTestResult | null>(null);
+  const [error, setError] = useState("");
+
+  const isStdio = server.transport === "stdio";
+
+  async function handleTest() {
+    setBusy(true);
+    setResult(null);
+    setError("");
+    try {
+      setResult(await testMcpServer(server));
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-panel2 p-3">
+      <div className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={server.enabled}
+          onChange={(event) => onChange({ enabled: event.currentTarget.checked })}
+          title={server.enabled ? "已启用，任务开始时会连接" : "已停用，不会连接"}
+          className="size-4 shrink-0 accent-white"
+        />
+        <input
+          value={server.name}
+          onChange={(event) => onChange({ name: event.currentTarget.value })}
+          placeholder="服务名称，例如 word2pdf"
+          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-dim"
+        />
+        <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[10px] text-dim">
+          {isStdio ? "stdio" : "HTTP"}
+        </span>
+        <button
+          type="button"
+          onClick={onRemove}
+          title="移除该服务"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-dim transition hover:bg-elev hover:text-rose-400"
+        >
+          <TrashIcon className="size-3.5" />
+        </button>
+      </div>
+
+      <p className="mt-1 truncate font-mono text-[10.5px] text-dim">{describeMcpServer(server)}</p>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        <TransportButton
+          active={!isStdio}
+          label="Streamable HTTP"
+          onClick={() => onChange({ transport: "http" })}
+        />
+        <TransportButton
+          active={isStdio}
+          label="stdio（本地进程）"
+          onClick={() => onChange({ transport: "stdio" })}
+        />
+      </div>
+
+      {isStdio ? (
+        <div className="mt-3 space-y-3">
+          <Field label="启动命令" hint="Windows 下由 cmd /C 启动，可直接写 npx / uv / python">
+            <input
+              value={server.command}
+              onChange={(event) => onChange({ command: event.currentTarget.value })}
+              placeholder="npx"
+              spellCheck={false}
+              className={`${inputClass} font-mono`}
+            />
+          </Field>
+
+          <Field label="命令参数" hint="一行一个">
+            <textarea
+              rows={3}
+              value={argsText}
+              spellCheck={false}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setArgsText(value);
+                onChange({ args: parseArgs(value) });
+              }}
+              placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
+              className={`${inputClass} resize-none font-mono leading-relaxed`}
+            />
+          </Field>
+
+          <Field label="环境变量" hint="一行一个 KEY=VALUE，可留空">
+            <textarea
+              rows={3}
+              value={envText}
+              spellCheck={false}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setEnvText(value);
+                onChange({ env: parseEnv(value) });
+              }}
+              placeholder="API_KEY=sk-..."
+              className={`${inputClass} resize-none font-mono leading-relaxed`}
+            />
+          </Field>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <Field label="服务地址" hint="MCP 端点，通常以 /mcp 结尾">
+            <input
+              value={server.url}
+              onChange={(event) => onChange({ url: event.currentTarget.value })}
+              placeholder="http://127.0.0.1:8000/mcp"
+              spellCheck={false}
+              className={`${inputClass} font-mono`}
+            />
+          </Field>
+
+          <Field label="鉴权 Token" hint="以 Authorization: Bearer 发送，留空表示不需要">
+            <input
+              type="password"
+              value={server.authToken}
+              onChange={(event) => onChange({ authToken: event.currentTarget.value })}
+              placeholder="可选"
+              spellCheck={false}
+              autoComplete="off"
+              className={`${inputClass} font-mono`}
+            />
+          </Field>
+        </div>
+      )}
+
+      <label className="mt-3 flex items-start gap-2.5 rounded-lg border border-line bg-panel px-2.5 py-2">
+        <input
+          type="checkbox"
+          checked={server.readOnly}
+          onChange={(event) => onChange({ readOnly: event.currentTarget.checked })}
+          className="mt-0.5 size-3.5 shrink-0 accent-white"
+        />
+        <span>
+          <span className="block text-[11.5px] text-fg/85">规划 / 只读模式下也允许调用</span>
+          <span className="mt-0.5 block text-[10.5px] leading-relaxed text-dim">
+            只对确定没有副作用的服务勾选，例如纯查询、格式转换类的工具。
+          </span>
+        </span>
+      </label>
+
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleTest}
+          disabled={busy}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-elev px-2.5 py-1 text-[11.5px] text-fg transition enabled:hover:opacity-90 disabled:opacity-60"
+        >
+          {busy ? <LoaderIcon className="size-3.5 animate-spin" /> : <PlugIcon className="size-3.5" />}
+          测试连接
+        </button>
+        {error && (
+          <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-rose-400">
+            <AlertIcon className="size-3.5 shrink-0" />
+            <span className="truncate" title={error}>
+              {error}
+            </span>
+          </span>
+        )}
+      </div>
+
+      {result && (
+        <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-emerald-400">
+            <CheckIcon className="size-3.5 shrink-0" />
+            <span className="truncate">
+              连接成功
+              {result.serverName
+                ? ` · ${result.serverName}${result.serverVersion ? ` v${result.serverVersion}` : ""}`
+                : ""}
+            </span>
+            <span className="ml-auto shrink-0 font-mono text-[10px] text-dim">
+              {result.protocolVersion}
+            </span>
+          </div>
+
+          <p className="mt-2 text-[10.5px] text-dim">
+            发现 {result.tools.length} 个工具（Agent 模式下可直接调用）：
+          </p>
+          <ul className="mt-1 space-y-1">
+            {result.tools.map((tool) => (
+              <li key={tool.name} className="text-[11px] leading-relaxed">
+                <span className="font-mono text-fg/85">{tool.name}</span>
+                {tool.description && <span className="ml-1.5 text-dim">{tool.description}</span>}
+              </li>
+            ))}
+            {result.tools.length === 0 && (
+              <li className="text-[11px] text-dim">该服务没有暴露任何工具。</li>
+            )}
+          </ul>
+
+          {result.instructions && (
+            <p className="mt-2 text-[10.5px] leading-relaxed text-dim">
+              服务说明：{result.instructions}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TransportButton({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-lg border px-2.5 py-1 text-[11.5px] transition ${
+        active
+          ? "border-brand/50 bg-brand/10 text-fg"
+          : "border-line bg-panel text-muted hover:border-line2 hover:text-fg"
+      }`}
+    >
+      {label}
+    </button>
   );
 }

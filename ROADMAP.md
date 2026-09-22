@@ -40,9 +40,9 @@ Codex 的 `AGENTS.md`、Claude Code 的 `CLAUDE.md` 是刚需——团队约定�
 
 ### 4. 可扩展性：MCP + Hooks
 
-完全缺失，而这已经是行业事实标准。
-
-- **MCP 客户端**：stdio / SSE / streamable HTTP 三种 transport，动态注册工具到 `registry.rs`
+- ✅ **MCP 客户端**：已支持 Streamable HTTP 与 stdio 两种 transport，在设置里可增删改与「测试连接」，
+  运行时动态注册工具（`mcp__服务__工具`）到 `registry.rs`，并按工作模式做权限门禁。
+  详见 README 的「MCP 服务」一节。尚缺：SSE（旧版 HTTP+SSE transport）、持久会话复用、服务端 prompts / resources 的接入。
 - **Hooks**：`PreToolUse` / `PostToolUse` / `UserPromptSubmit` 等，让用户插入格式化、lint、校验逻辑——这是 Claude Code 生态的关键。
 - **斜杠命令 / Skills**：可复用的自定义 prompt 与工作流。
 

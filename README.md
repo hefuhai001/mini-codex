@@ -13,6 +13,7 @@
 - **流式输出与思维链**：逐字返回，DeepSeek R1 等模型的 `reasoning_content` 会单独折叠展示。
 - **可回看的执行过程**：每次工具调用都有独立卡片，文件改动直接给出 unified diff。
 - **一体化工作面板**：文件树、代码查看、集成终端、改动列表，宽度可拖拽。
+- **MCP 客户端**：可配置任意多个 MCP 服务（Streamable HTTP 或 stdio），运行时动态拉取它们的工具交给模型调用。
 
 ## 界面
 
@@ -91,6 +92,67 @@ API Key 为空时会跳过鉴权，方便对接 Ollama 这类本地推理服务�
 
 遍历时会自动跳过 `.git`、`node_modules`、`target`、`dist`、`.venv` 等目录；单文件超过 2 MB 不参与搜索，读取有行数与字符数上限，避免把上下文打爆。
 
+## MCP 服务
+
+设置（`Ctrl/Cmd + ,`）→ 左栏「MCP 服务」，可以从模板添加，也可以手动配置。支持两种传输：
+
+| 传输 | 用途 | 关键字段 |
+| --- | --- | --- |
+| `Streamable HTTP` | 远端或本地 HTTP 上的 MCP 服务（最常见） | 服务地址、可选鉴权 Token |
+| `stdio` | 以子进程方式启动的 MCP 服务 | 启动命令、命令参数、环境变量 |
+
+配置存进 `settings.json` 的 `mcpServers` 字段，形如：
+
+```json
+{
+  "mcpServers": [
+    {
+      "id": "mcp_1",
+      "name": "word2pdf",
+      "enabled": true,
+      "transport": "http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "authToken": "",
+      "command": "",
+      "args": [],
+      "env": {},
+      "readOnly": false
+    }
+  ]
+}
+```
+
+### 工具是怎么接进来的
+
+1. 每次任务开始前，后端并发连接所有 `enabled` 的服务，走 `initialize → notifications/initialized → tools/list`；
+2. 每个工具登记成 `mcp__<服务 slug>__<工具名>`，描述前面加上 `[MCP · 服务名]`；
+3. 模型调用时后端再新建一个会话执行 `tools/call`，把 `content` 与 `structuredContent` 拼成文本回灌。
+
+几个已考虑到的点：
+
+- **单个服务连不上不会中断任务**：只会在对话里推一条提示并跳过它的工具，其余服务与内置工具照常。
+- **不依赖工作空间**：MCP 工具在没有选择工作空间时也能用（内置文件/命令工具仍然需要）。
+- **工具名清洗**：服务名压成 `[a-z0-9_]` 的 slug，工具名里的非法字符替换成 `_`，总长截到 64，满足 OpenAI function name 的约束；服务重名时自动加序号。
+- **权限门禁**：MCP 工具默认只在 Agent 模式暴露。服务勾选「规划 / 只读模式下也允许调用」后，Plan 与只读模式才把它发给模型；即使模型硬要调用，后端也会返回 `denied`。
+- **鉴权**：填了 Token 就以 `Authorization: Bearer <token>` 发送，每次会话都会带上。
+- **无状态会话**：每个请求独立握手、用完即弃，不维护跨请求连接池，也不会有子进程残留。
+
+### 「测试连接」
+
+每个服务卡片都有「测试连接」，会真实握手一次并列出该服务暴露的工具、协议版本与服务端返回的说明。排查配置问题先点它。
+
+### 示例：本地 Word 转 PDF
+
+服务侧（`django-mcp`）按它自己的 README 启动：
+
+```powershell
+uv run uvicorn django_mcp.asgi:application --host 0.0.0.0 --port 8000
+```
+
+客户端侧选模板「Word 转 PDF」（地址已预填 `http://127.0.0.1:8000/mcp`），点「测试连接」应当看到 `word_to_pdf`、`word_to_pdf_from_path`、`conversion_engines` 三个工具。之后在 Agent 模式下直接说「把这个 docx 转成 PDF」即可。
+
+`stdio` 传输在 Windows 下统一由 `cmd /C` 启动，所以 `npx`、`uv` 这类脚本可以直接写进「启动命令」，不需要手动补 `.cmd`。
+
 ## 架构
 
 ```
@@ -112,16 +174,20 @@ src-tauri/src/           后端：Agent 与工具的真身
     search.rs            文件名 glob 与内容检索
     shell.rs             shell 选择与命令执行
     mod.rs               公共常量与编码/截断小工具
+  mcp/
+    mod.rs               MCP 类型、工具名生成、工具注册与「测试连接」命令
+    http.rs              Streamable HTTP：JSON-RPC over POST + SSE 响应解析
+    stdio.rs             子进程：换行分隔的 JSON-RPC，Windows 下走 cmd /C
   llm.rs                 OpenAI 兼容的流式对话（裸对话原语）
   workspace.rs           工作区路径沙箱
-  settings.rs            settings.json 读写
+  settings.rs            settings.json 读写（含 MCP 服务配置）
   storage.rs             conversations.json 原子写入
 ```
 
 ### 一次任务是怎么跑的
 
-1. 前端调一次 `agent_run`，带上历史消息、模式、工作区、模型配置。
-2. 后端按模式组装 system prompt（ReAct 规则 + 工作区约束 + 收尾要求），把工具 schema 过滤后一起发出。
+1. 前端调一次 `agent_run`，带上历史消息、模式、工作区、模型配置与 MCP 服务列表。
+2. 后端先连接启用的 MCP 服务、登记它们的工具，再按模式组装 system prompt（ReAct 规则 + 工作区约束 + MCP 说明 + 收尾要求），把过滤后的工具 schema 一起发出。
 3. 模型返回正文 / 思维链 / 工具调用，后端边流式转发边累积工具参数。
 4. 有工具调用就**在后端直接执行**，结果作为 `tool` 消息回灌，进入下一轮。
 5. 重复 3–4，直到模型不再调用工具、用户取消、或触及轮次上限（1–40，默认 12）。
@@ -148,7 +214,7 @@ src-tauri/src/           后端：Agent 与工具的真身
 
 | 文件 | 内容 |
 | --- | --- |
-| `settings.json` | 厂商、API Key、模型、模式、shell 等 |
+| `settings.json` | 厂商、API Key、模型、模式、shell、MCP 服务列表等 |
 | `conversations.json` | 全部会话与消息（原子写入，避免半截文件） |
 
 各平台目录：
@@ -157,7 +223,7 @@ src-tauri/src/           后端：Agent 与工具的真身
 - **macOS**：`~/Library/Application Support/com.xiaohe.mini-codex/`
 - **Linux**：`~/.config/com.xiaohe.mini-codex/`
 
-除模型请求外，应用不做任何网络通信；API Key 只存在于本机配置文件里。
+除了「模型请求」与「你配置的 MCP 服务」之外，应用不做任何网络通信；API Key 与 MCP 鉴权 Token 都只存在于本机配置文件里。
 
 ## 安全边界
 
@@ -169,19 +235,29 @@ src-tauri/src/           后端：Agent 与工具的真身
 
 **命令执行没有沙箱**：`run_command` 会以你的用户身份在系统里真实执行，能访问工作区之外的文件。Agent 模式下请把它当作「你自己在终端里敲命令」来看待，不要在不受信任的项目里放开跑。需要保险时切到 `plan` 或 `readonly`。
 
+**MCP 工具也不受沙箱约束**：它们跑在别的进程或别的机器上，能力完全由那个服务决定。只添加你信任的 MCP 服务；`stdio` 传输会以你的用户身份启动命令，等同于在终端里执行。不确定是否有副作用时，别勾「规划 / 只读模式下也允许调用」。
+
 ## 开发
 
 ```bash
 cd src-tauri
-cargo test            # 单元测试（模式白名单、消息构造、上下文压缩、原子写入等）
+cargo test            # 单元测试（模式白名单、消息构造、上下文压缩、原子写入、MCP 命名与解析等）
 cargo check           # 快速编译检查
 
 npx tsc --noEmit      # 前端类型检查
 ```
 
+还有一个默认忽略的 MCP 联调用例，需要本机先把服务跑起来：
+
+```powershell
+$env:MINI_CODEX_TEST_MCP_URL = "http://127.0.0.1:8000/mcp"
+cd src-tauri; cargo test --lib live_probe -- --ignored --nocapture
+```
+
 ### 扩展点
 
 - **加工具**：在 `agent/registry.rs` 的 `all_schemas()` 里加 schema、`ALL_TOOLS` 里登记名字、`run()` 里加分支，再去 `src/lib/tools.ts` 的 `TOOL_META` 补一个中文名。
+- **加 MCP 传输**：在 `mcp/` 下加一个模块，实现 `probe()` 与 `call_tool()` 两个函数，再到 `mcp/mod.rs` 的 `is_stdio()` 分发处加分支；`McpServer.transport` 是字符串，前端加一个传输按钮即可。
 - **加模式**：改 `agent/mode.rs` 的枚举、`allows()` 与 `prompt.rs` 的三处文案即可，ReAct 循环本身不用动。
 - **换厂商**：`src/lib/providers.ts` 里维护模板列表。
 

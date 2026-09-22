@@ -16,7 +16,8 @@ use super::mode::AgentMode;
 use super::prompt;
 use super::registry::{self, ToolContext};
 use crate::llm::{build_turns, ChatState, ChatTurn, ToolCall};
-use crate::settings::Provider;
+use crate::mcp::{self, McpBinding};
+use crate::settings::{McpServer, Provider};
 
 /// 默认轮次上限，与设置里的默认值保持一致
 const DEFAULT_MAX_TURNS: u32 = 12;
@@ -58,6 +59,9 @@ pub struct AgentRunRequest {
     pub workspace: Option<String>,
     #[serde(default)]
     pub shell: Option<String>,
+    /// 用户配置的外部 MCP 服务；只有 enabled 的会被连接
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServer>,
 }
 
 /// 单轮请求的结果
@@ -85,22 +89,30 @@ pub async fn run(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "auto".to_string());
 
+    // 连接启用的 MCP 服务并登记它们的工具；失败的服务只提示、不阻断本次任务
+    let (mcp_bindings, mcp_failures) = load_mcp_tools(&request.mcp_servers).await;
+    for failure in mcp_failures {
+        event::send(channel, AgentEvent::Notice { text: failure });
+    }
+
     let system = prompt::build_system_prompt(
         request.system_prompt.as_deref().unwrap_or(""),
         &workspace,
         mode,
+        mcp_bindings.len(),
     );
     let mut messages = build_turns(Some(&system), &request.messages)?;
 
     let ctx = ToolContext {
         workspace: &workspace,
         shell: &shell,
+        mcp: &mcp_bindings,
     };
-    // 没有工作空间时不暴露任何工具，避免模型白跑一轮
-    let tools = if workspace.trim().is_empty() {
+    // 内置工具依赖工作空间；MCP 工具不依赖，所以只要有一方可用就暴露 tools
+    let tools = if workspace.trim().is_empty() && mcp_bindings.is_empty() {
         None
     } else {
-        Some(registry::schemas(mode))
+        Some(registry::schemas(mode, &mcp_bindings))
     };
 
     let client = build_client()?;
@@ -182,7 +194,7 @@ pub async fn run(
 
             // 参数不是合法 JSON 时按空对象处理，由工具本身报「缺少参数」
             let parsed = serde_json::from_str::<Value>(&call.arguments).unwrap_or_else(|_| json!({}));
-            let outcome = registry::execute(mode, &call.name, &parsed, &ctx);
+            let outcome = registry::execute(mode, &call.name, &parsed, &ctx).await;
 
             event::send(
                 channel,
@@ -244,6 +256,65 @@ pub async fn run(
     );
 
     Ok(())
+}
+
+/* --------------------------------------------------------------------- */
+/* MCP 工具登记                                                           */
+/* --------------------------------------------------------------------- */
+
+/// 连接所有启用的 MCP 服务，把它们的工具登记成后端可执行的绑定。
+///
+/// 各服务并发握手，单个服务失败只记一条提示，不影响其它服务与内置工具。
+async fn load_mcp_tools(servers: &[McpServer]) -> (Vec<McpBinding>, Vec<String>) {
+    let enabled: Vec<McpServer> = servers
+        .iter()
+        .filter(|server| server.enabled)
+        .cloned()
+        .collect();
+
+    if enabled.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+
+    let probed = futures_util::future::join_all(enabled.into_iter().map(|server| async move {
+        let tools = mcp::list_tools(&server).await;
+        (server, tools)
+    }))
+    .await;
+
+    let mut bindings: Vec<McpBinding> = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
+    let mut used_slugs: Vec<String> = Vec::new();
+
+    for (server, result) in probed {
+        let label = mcp::display_name(&server);
+        match result {
+            Ok(tools) => {
+                let slug = unique_slug(&label, &mut used_slugs);
+                for tool in tools {
+                    bindings.push(mcp::build_binding(&server, &slug, tool));
+                }
+            }
+            Err(message) => failures.push(format!(
+                "MCP 服务「{label}」连接失败：{message}（本次任务将跳过它的工具）"
+            )),
+        }
+    }
+
+    (bindings, failures)
+}
+
+/// 服务重名时给 slug 加序号，避免不同服务的工具撞名
+fn unique_slug(label: &str, used: &mut Vec<String>) -> String {
+    let base = mcp::slugify(label);
+    let mut candidate = base.clone();
+    let mut index = 2;
+    while used.contains(&candidate) {
+        candidate = format!("{base}{index}");
+        index += 1;
+    }
+    used.push(candidate.clone());
+    candidate
 }
 
 /* --------------------------------------------------------------------- */

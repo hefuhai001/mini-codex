@@ -293,6 +293,7 @@ export function useChat(
           maxTurns: Math.min(Math.max(current.maxTurns || 12, 1), 40),
           workspace: current.workspacePath,
           shell: current.shell,
+          mcpServers: (current.mcpServers ?? []).filter((server) => server.enabled),
         },
         (event) => {
           switch (event.type) {

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -32,6 +33,37 @@ pub struct Project {
     pub path: String,
     #[serde(default)]
     pub created_at: u64,
+}
+
+/// 一个外部 MCP 服务。工具在 Agent 运行时动态拉取并注册。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServer {
+    pub id: String,
+    /// 展示名，同时被压成 slug 用于生成 `mcp__<slug>__<tool>` 形式的工具名
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// 传输方式：http（Streamable HTTP）| stdio
+    #[serde(default = "default_transport")]
+    pub transport: String,
+    /// http 传输的服务地址，例如 http://127.0.0.1:8000/mcp
+    #[serde(default)]
+    pub url: String,
+    /// 可选鉴权：会以 Authorization: Bearer <token> 发送
+    #[serde(default)]
+    pub auth_token: String,
+    /// stdio 传输要拉起的命令，例如 npx / uv / python
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: HashMap<String, String>,
+    /// 只读 / 规划模式下是否也允许调用该服务的工具
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,10 +101,17 @@ pub struct Settings {
     /// Agent 工作模式：agent | plan | readonly
     #[serde(default = "default_mode")]
     pub mode: String,
+    /// 外部 MCP 服务列表
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServer>,
 }
 
 fn default_temperature() -> f32 {
     0.7
+}
+
+fn default_transport() -> String {
+    "http".to_string()
 }
 
 fn default_true() -> bool {
@@ -107,6 +146,7 @@ impl Default for Settings {
             max_turns: default_max_turns(),
             shell: default_shell(),
             mode: default_mode(),
+            mcp_servers: Vec::new(),
         }
     }
 }

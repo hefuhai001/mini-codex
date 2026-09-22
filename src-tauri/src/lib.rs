@@ -6,9 +6,11 @@
 //! - `workspace`：工作区路径沙箱
 //! - `tools`：文件读写、搜索、命令执行等 Agent 工具（下分 fs / search / shell）
 //! - `agent`：后端 ReAct 循环与工作模式（agent / plan / readonly）
+//! - `mcp`：外部 MCP 服务客户端（Streamable HTTP / stdio），把远端工具接进 Agent
 
 mod agent;
 mod llm;
+mod mcp;
 mod settings;
 mod storage;
 mod tools;
@@ -36,6 +38,7 @@ pub fn run() {
             llm::cancel_chat,
             llm::list_models,
             llm::test_provider,
+            mcp::mcp_test_server,
             tools::ws_info,
             tools::fs::ws_list_dir,
             tools::fs::ws_read_file,
