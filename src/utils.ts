@@ -79,9 +79,20 @@ export function revokeAttachment(attachment: Attachment): void {
   if (attachment.preview) URL.revokeObjectURL(attachment.preview);
 }
 
-/** 浏览器能直接渲染的静态文件，可以交给内置浏览器打开 */
+/**
+ * 浏览器能直接渲染的静态文件，可以交给内置浏览器打开。
+ * SVG 也算：它是 XML，在查看器里看源码更有用，看渲染效果就走这个入口。
+ */
 export function isBrowserOpenable(path: string): boolean {
-  return /\.(html?|xhtml)$/i.test(path);
+  return /\.(html?|xhtml|svg)$/i.test(path);
+}
+
+/**
+ * 内置查看器可以直接预览的图片格式。
+ * 与后端 `src-tauri/src/tools/fs.rs` 的 `image_mime()` 是同一份列表，改动要同步。
+ */
+export function isImageFile(path: string): boolean {
+  return /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(path);
 }
 
 /** 一句话摘要，用于侧栏预览 */

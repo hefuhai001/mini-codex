@@ -395,6 +395,14 @@ export type ReadResult = {
   binary: boolean;
 };
 
+/** 图片预览结果：内容以 data URL 返回，前端直接丢给 `<img src>` */
+export type ImageResult = {
+  path: string;
+  dataUrl: string;
+  mime: string;
+  size: number;
+};
+
 export type WsFileChange = {
   path: string;
   kind: "create" | "modify";
@@ -447,6 +455,12 @@ export async function wsReadFile(
     offset: offset ?? null,
     limit: limit ?? null,
   });
+}
+
+/** 读取工作区内的图片用于预览；超过后端上限时返回错误 */
+export async function wsReadImage(workspace: string, path: string): Promise<ImageResult> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<ImageResult>("ws_read_image", { workspace, path });
 }
 
 export async function wsWriteFile(
