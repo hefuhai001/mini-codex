@@ -67,9 +67,18 @@ function storeUrl(url: string) {
   }
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+}
+
 type Props = {
   /** 有弹窗浮层盖上来时为 true：原生视图必须让位，否则会挡住弹窗 */
   obscured?: boolean;
+  /**
+   * 外部送进来的打开请求（文件树 / 文件查看器的「在浏览器中打开」）。
+   * 用自增 id 而不是裸地址：同一个文件点两次也算两次新请求。
+   */
+  request?: { id: number; url: string } | null;
 };
 
 /**
@@ -79,27 +88,32 @@ type Props = {
  * 加载带 `X-Frame-Options` 的站点，iframe 只会得到一片空白。
  * 浏览器预览模式（`pnpm dev`，没有 Tauri 后端）降级成 iframe，方便调前端。
  */
-const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
+const BrowserPanel = memo(function BrowserPanel({ obscured = false, request = null }: Props) {
   const desktop = isDesktop();
   /** 传给原生子 Webview 的区分名；一个面板实例一个 */
   const labelRef = useRef(uid("view"));
   const label = labelRef.current;
 
-  const [input, setInput] = useState("");
+  // 打开面板时该显示什么：外部请求优先，其次是上次访问过的地址
+  const [initialUrl] = useState(() => request?.url ?? readStoredUrl());
+
+  const [input, setInput] = useState(() => initialUrl ?? "");
   /** 当前地址；null 表示停在起始页 */
-  const [current, setCurrent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [current, setCurrent] = useState<string | null>(() => initialUrl);
+  const [loading, setLoading] = useState(() => Boolean(initialUrl));
   const [error, setError] = useState<string | null>(null);
   /** 预览模式下换 key 强制 iframe 重载 */
   const [frameKey, setFrameKey] = useState(0);
   /** 预览模式下 iframe 的历史栈（跨域读不到 contentWindow.history） */
-  const [stack, setStack] = useState<string[]>([]);
-  const [cursor, setCursor] = useState(-1);
+  const [stack, setStack] = useState<string[]>(() => (initialUrl ? [initialUrl] : []));
+  const [cursor, setCursor] = useState(() => (initialUrl ? 0 : -1));
 
   const hostRef = useRef<HTMLDivElement>(null);
   /** 供一次性副作用读取最新地址，避免把回调依赖写成滚雪球 */
   const currentRef = useRef<string | null>(null);
   currentRef.current = current;
+  /** 已经处理过的外部请求 id，挂载时带来的那次不需要重复打开 */
+  const handledRequest = useRef(request?.id ?? 0);
 
   /** 量出占位区域在窗口里的位置与大小，喂给原生视图 */
   const measure = useCallback((): BrowserBounds | null => {
@@ -130,36 +144,43 @@ const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
     setError(`打开失败：${String(cause)}`);
   }, []);
 
+  /**
+   * 把「关闭 / 创建 / 导航」排成一条串行队列。
+   * 原生视图的创建是异步且阻塞的，两处并发调用 `browser_open` 会撞出重复视图，
+   * 而卸载时的清理又必须排在创建之后，否则会把刚建好的视图关掉。
+   */
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback((task: () => Promise<unknown>) => {
+    // then(task, task)：上一步失败也继续往下走，不让一个错误卡死整条队列
+    queueRef.current = queueRef.current.then(task, task).catch(() => {});
+    return queueRef.current;
+  }, []);
+
   /* ---------- 原生视图：挂载时建，卸载时销毁 ---------- */
 
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
 
-    // 等一帧，确保面板布局已经完成，量出来的矩形才是最终位置。
-    // StrictMode 下 effect 会跑两遍，这里靠 cancelAnimationFrame 让第一遍不落地；
-    // 而「先 close 再 open」的顺序保证重建时不会把新视图误销毁。
-    const frame = window.requestAnimationFrame(() => {
-      void (async () => {
-        await browserClose(label).catch(() => {});
-        const url = currentRef.current;
-        const bounds = measure();
-        if (disposed || !url || !bounds) return;
-        await browserOpen(label, url, bounds).catch((cause) => {
-          if (!disposed) fail(cause);
-        });
-      })();
+    enqueue(async () => {
+      // 先清掉可能残留的同名视图，再创建
+      await browserClose(label).catch(() => {});
+      if (disposed) return;
+      const url = currentRef.current;
+      if (!url) return;
+      // 等一帧，确保面板布局已经完成，量出来的矩形才是最终位置
+      await nextFrame();
+      const bounds = measure();
+      if (disposed || !bounds) return;
+      await browserOpen(label, url, bounds).catch(fail);
     });
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(frame);
-      // 不销毁的话，切走 tab 后原生视图会一直浮在界面上
-      void browserClose(label).catch(() => {
-        /* 已经销毁或后端不可用，忽略 */
-      });
+      // 不销毁的话，切走 tab 后原生视图会一直浮在界面上，把面板的点击全吃掉
+      void enqueue(() => browserClose(label));
     };
-  }, [desktop, label, measure, fail]);
+  }, [desktop, enqueue, label, measure, fail]);
 
   /* ---------- 跟随面板宽度、窗口尺寸同步边界 ---------- */
 
@@ -238,31 +259,24 @@ const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
     return () => window.clearTimeout(timer);
   }, [loading]);
 
-  /* ---------- 启动时恢复上次访问的地址 ---------- */
-
-  useEffect(() => {
-    if (desktop) {
-      const stored = readStoredUrl();
-      if (stored) markLoading(stored);
-      return;
-    }
-    // 预览模式在这里就把 iframe 的地址定下来
-    const stored = readStoredUrl();
-    if (stored) {
-      setInput(stored);
-      setCurrent(stored);
-      setStack([stored]);
-      setCursor(0);
-      setLoading(true);
-    }
-  }, [desktop, markLoading]);
-
   /* ---------- 交互 ---------- */
 
-  const go = useCallback(
+  /** 打开一个新地址 */
+  const open = useCallback(
     (url: string) => {
       markLoading(url);
-      if (desktop) {
+
+      if (!desktop) {
+        setStack((prev) => {
+          const next = [...prev.slice(0, cursor + 1), url];
+          setCursor(next.length - 1);
+          return next;
+        });
+        return;
+      }
+
+      enqueue(async () => {
+        await nextFrame();
         const bounds = measure();
         // 量不到就没法定位原生视图，必须报出来，否则界面会毫无反应
         if (!bounds) {
@@ -270,29 +284,30 @@ const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
           return;
         }
         // browser_open 会复用已有视图，不存在就新建
-        browserOpen(label, url, bounds).catch(fail);
-        return;
-      }
-      setStack((prev) => {
-        const next = [...prev.slice(0, cursor + 1), url];
-        setCursor(next.length - 1);
-        return next;
+        await browserOpen(label, url, bounds).catch(fail);
       });
     },
-    [desktop, label, measure, markLoading, fail, cursor],
+    [cursor, desktop, enqueue, fail, label, markLoading, measure],
   );
+
+  // 外部送进来的打开请求（文件树 / 文件查看器）
+  useEffect(() => {
+    if (!request || request.id === handledRequest.current) return;
+    handledRequest.current = request.id;
+    open(request.url);
+  }, [request, open]);
 
   const reload = useCallback(() => {
     if (!current) return;
     setLoading(true);
     if (desktop) {
       // 视图可能压根没建成（上一次打开失败），那就退回「重新打开」这条路
-      void browserAction(label, "reload").catch(() => go(current));
+      void browserAction(label, "reload").catch(() => open(current));
       return;
     }
     // 预览模式换个 key 强制 iframe 重新加载
     setFrameKey((value) => value + 1);
-  }, [current, desktop, label, go]);
+  }, [current, desktop, label, open]);
 
   const submit = useCallback(() => {
     const url = normalizeUrl(input);
@@ -302,8 +317,8 @@ const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
       reload();
       return;
     }
-    go(url);
-  }, [input, current, reload, go]);
+    open(url);
+  }, [input, current, reload, open]);
 
   const back = useCallback(() => {
     if (desktop) {
@@ -428,13 +443,16 @@ const BrowserPanel = memo(function BrowserPanel({ obscured = false }: Props) {
               <p className="mt-1 text-[11px] leading-relaxed text-dim">
                 桌面端用原生视图加载，不受站点的 X-Frame-Options 限制
               </p>
+              <p className="text-[11px] leading-relaxed text-dim">
+                「文件」面板里 HTML 文件旁边的地球图标也会送到这里打开
+              </p>
             </div>
             <div className="flex flex-wrap justify-center gap-1.5">
               {SHORTCUTS.map((item) => (
                 <button
                   key={item.url}
                   type="button"
-                  onClick={() => go(item.url)}
+                  onClick={() => open(item.url)}
                   className="rounded-lg bg-elev px-2.5 py-1 text-[11.5px] text-muted transition hover:bg-line2 hover:text-fg"
                 >
                   {item.label}

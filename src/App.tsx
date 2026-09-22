@@ -10,6 +10,7 @@ import EmptyState from "./components/EmptyState";
 import { AlertIcon, ExplorerIcon, PanelRightIcon } from "./components/Icons";
 import { useChat } from "./hooks/useChat";
 import {
+  browserFileUrl,
   defaultSettings,
   isDesktop,
   loadSettings,
@@ -35,6 +36,9 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelTabs, setPanelTabs] = useState<PanelTab[]>([]);
   const [activePanelTab, setActivePanelTab] = useState<string | null>(null);
+  /** 外部要求浏览视图打开的地址；id 保证同一个文件连点两次也算两次请求 */
+  const [browserRequest, setBrowserRequest] = useState<{ id: number; url: string } | null>(null);
+  const browserRequestId = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
 
   // 启动时读取本地配置
@@ -300,6 +304,28 @@ export default function App() {
     setPanelTabs((prev) => prev.filter((tab) => tab.id !== id));
   }, []);
 
+  /**
+   * 把工作区里的文件丢给浏览视图打开（文件树 / 文件查看器的快捷入口）。
+   * 相对路径→file:// 的转换在后端做，顺便过一遍工作区沙箱。
+   */
+  const openInBrowser = useCallback(
+    async (path: string) => {
+      if (!settings.workspacePath) {
+        setNotice("还没有选择项目目录，无法在浏览器中打开");
+        return;
+      }
+      try {
+        const url = await browserFileUrl(settings.workspacePath, path);
+        browserRequestId.current += 1;
+        setBrowserRequest({ id: browserRequestId.current, url });
+        openPanelTab("browser");
+      } catch (error) {
+        setNotice(`无法在浏览器中打开：${String(error)}`);
+      }
+    },
+    [settings.workspacePath, openPanelTab],
+  );
+
   // 关掉 tab 后把焦点落到最后一个；全关了就回到菜单
   useEffect(() => {
     if (panelTabs.length === 0) {
@@ -515,6 +541,8 @@ export default function App() {
           onOpen={openPanelTab}
           onCollapse={() => setPanelOpen(false)}
           obscured={settingsOpen}
+          browserRequest={browserRequest}
+          onOpenInBrowser={openInBrowser}
           className="hidden lg:flex"
         />
       )}

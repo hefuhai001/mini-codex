@@ -30,6 +30,7 @@
 //!
 //! 加上 `async` 后命令走 `async_runtime::spawn`，即在线程池上执行，主线程始终能被唤醒。
 
+use crate::workspace;
 use tauri::{
     webview::{PageLoadEvent, WebviewBuilder},
     Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, Window,
@@ -57,6 +58,25 @@ fn find(window: &Window, label: &str) -> Option<Webview> {
         .webviews()
         .into_iter()
         .find(|view| view.label() == label)
+}
+
+/// 把工作区内的文件转成浏览视图可以加载的 `file://` 地址。
+///
+/// 供「在浏览器中打开」这类快捷入口使用：路径先过一遍工作区沙箱
+/// （拒绝绝对路径、越界 `..`、符号链接穿透），再用 `Url::from_file_path` 生成地址，
+/// 由 Rust 统一处理 Windows 盘符、空格与中文的转义，比在前端拼字符串可靠。
+///
+/// 这条命令不触碰事件循环（不创建/销毁视图），所以保持同步即可。
+#[tauri::command]
+pub fn browser_file_url(workspace: String, path: String) -> Result<String, String> {
+    let root = workspace::canonical_root(&workspace)?;
+    let target = workspace::resolve(&root, &path)?;
+    if !target.is_file() {
+        return Err(format!("不是一个文件：{path}"));
+    }
+    Url::from_file_path(&target)
+        .map(|url| url.to_string())
+        .map_err(|_| format!("无法转换成文件地址：{}", target.display()))
 }
 
 /// 创建（或复用）面板里的浏览视图，并加载指定地址。

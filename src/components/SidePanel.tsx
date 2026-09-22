@@ -115,6 +115,10 @@ type Props = {
   onCollapse: () => void;
   /** 有弹窗浮层打开时为 true，浏览器视图要临时让位 */
   obscured?: boolean;
+  /** 交给浏览视图打开的外部请求（文件树 / 文件查看器的快捷入口） */
+  browserRequest?: { id: number; url: string } | null;
+  /** 把工作区内的文件交给浏览器打开 */
+  onOpenInBrowser?: (path: string) => void;
   className?: string;
 };
 
@@ -129,6 +133,8 @@ export default function SidePanel({
   onOpen,
   onCollapse,
   obscured = false,
+  browserRequest = null,
+  onOpenInBrowser,
   className = "",
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -375,14 +381,21 @@ export default function SidePanel({
                   workspace={workspace}
                   onOpenFile={openFile}
                   activePath={openFileTab?.path}
+                  onOpenInBrowser={onOpenInBrowser}
                 />
               )}
               {activeTab.kind === "terminal" && (
                 <TerminalPanel workspace={workspace} shell={shell} />
               )}
-              {activeTab.kind === "browser" && <BrowserPanel obscured={obscured} />}
+              {activeTab.kind === "browser" && (
+                <BrowserPanel obscured={obscured} request={browserRequest} />
+              )}
               {activeTab.kind === "file" && activeTab.path && (
-                <FileViewer workspace={workspace} path={activeTab.path} />
+                <FileViewer
+                  workspace={workspace}
+                  path={activeTab.path}
+                  onOpenInBrowser={onOpenInBrowser}
+                />
               )}
             </>
           )

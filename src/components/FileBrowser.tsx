@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import { wsListDir, type DirEntry } from "../lib/api";
-import { ChevronIcon, FileIcon, FolderIcon, LoaderIcon, RefreshIcon } from "./Icons";
-import { formatBytes } from "../utils";
+import { ChevronIcon, FileIcon, FolderIcon, GlobeIcon, LoaderIcon, RefreshIcon } from "./Icons";
+import { formatBytes, isBrowserOpenable } from "../utils";
 
 type TreeProps = {
   workspace: string;
@@ -9,9 +9,17 @@ type TreeProps = {
   depth: number;
   onOpenFile: (path: string) => void;
   activePath?: string;
+  onOpenInBrowser?: (path: string) => void;
 };
 
-function TreeNode({ workspace, entry, depth, onOpenFile, activePath }: TreeProps) {
+function TreeNode({
+  workspace,
+  entry,
+  depth,
+  onOpenFile,
+  activePath,
+  onOpenInBrowser,
+}: TreeProps) {
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<DirEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -19,6 +27,8 @@ function TreeNode({ workspace, entry, depth, onOpenFile, activePath }: TreeProps
 
   const isDir = entry.kind === "dir";
   const active = !isDir && entry.path === activePath;
+  // HTML 之类的静态页可以直接丢给内置浏览器渲染
+  const browserOpenable = !isDir && isBrowserOpenable(entry.name) && Boolean(onOpenInBrowser);
 
   async function toggle() {
     if (!isDir) return;
@@ -41,38 +51,57 @@ function TreeNode({ workspace, entry, depth, onOpenFile, activePath }: TreeProps
 
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => (isDir ? void toggle() : onOpenFile(entry.path))}
-        title={entry.path}
-        style={{ paddingLeft: `${8 + depth * 12}px` }}
-        className={`flex w-full items-center gap-1.5 rounded-lg py-1 pr-2 text-left transition ${
-          active ? "bg-elev text-fg" : "text-fg/80 hover:bg-panel2 hover:text-fg"
+      {/* 行本身是按钮，「在浏览器中打开」是它的兄弟节点：按钮不能嵌套按钮 */}
+      <div
+        className={`group flex w-full items-center rounded-lg pr-1 transition ${
+          active ? "bg-elev" : "hover:bg-panel2"
         }`}
       >
-        {isDir ? (
-          <ChevronIcon
-            className={`size-3 shrink-0 text-dim transition ${open ? "" : "-rotate-90"}`}
-          />
-        ) : (
-          <span className="size-3 shrink-0" />
-        )}
+        <button
+          type="button"
+          onClick={() => (isDir ? void toggle() : onOpenFile(entry.path))}
+          title={entry.path}
+          style={{ paddingLeft: `${8 + depth * 12}px` }}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1 pr-1 text-left transition ${
+            active ? "text-fg" : "text-fg/80 group-hover:text-fg"
+          }`}
+        >
+          {isDir ? (
+            <ChevronIcon
+              className={`size-3 shrink-0 text-dim transition ${open ? "" : "-rotate-90"}`}
+            />
+          ) : (
+            <span className="size-3 shrink-0" />
+          )}
 
-        {isDir ? (
-          <FolderIcon className="size-3.5 shrink-0 text-brand/80" />
-        ) : (
-          <FileIcon className="size-3.5 shrink-0 text-dim" />
-        )}
+          {isDir ? (
+            <FolderIcon className="size-3.5 shrink-0 text-brand/80" />
+          ) : (
+            <FileIcon className="size-3.5 shrink-0 text-dim" />
+          )}
 
-        <span className="min-w-0 flex-1 truncate text-[11.5px]">{entry.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[11.5px]">{entry.name}</span>
 
-        {!isDir && (
-          <span className="shrink-0 font-mono text-[9.5px] text-dim">
-            {formatBytes(entry.size)}
-          </span>
+          {!isDir && (
+            <span className="shrink-0 font-mono text-[9.5px] text-dim">
+              {formatBytes(entry.size)}
+            </span>
+          )}
+          {isDir && loading && <LoaderIcon className="size-3 shrink-0 animate-spin text-dim" />}
+        </button>
+
+        {browserOpenable && (
+          <button
+            type="button"
+            onClick={() => onOpenInBrowser?.(entry.path)}
+            title="在内置浏览器中打开"
+            aria-label={`在内置浏览器中打开 ${entry.name}`}
+            className="grid size-5 shrink-0 place-items-center rounded-md text-dim transition hover:bg-line2 hover:text-fg"
+          >
+            <GlobeIcon className="size-3.5" />
+          </button>
         )}
-        {isDir && loading && <LoaderIcon className="size-3 shrink-0 animate-spin text-dim" />}
-      </button>
+      </div>
 
       {open && error && (
         <p
@@ -93,6 +122,7 @@ function TreeNode({ workspace, entry, depth, onOpenFile, activePath }: TreeProps
               depth={depth + 1}
               onOpenFile={onOpenFile}
               activePath={activePath}
+              onOpenInBrowser={onOpenInBrowser}
             />
           ))}
         </ul>
@@ -105,9 +135,16 @@ type Props = {
   workspace: string;
   onOpenFile: (path: string) => void;
   activePath?: string;
+  /** 把工作区内的 HTML 之类文件交给内置浏览器打开 */
+  onOpenInBrowser?: (path: string) => void;
 };
 
-const FileBrowser = memo(function FileBrowser({ workspace, onOpenFile, activePath }: Props) {
+const FileBrowser = memo(function FileBrowser({
+  workspace,
+  onOpenFile,
+  activePath,
+  onOpenInBrowser,
+}: Props) {
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -179,6 +216,7 @@ const FileBrowser = memo(function FileBrowser({ workspace, onOpenFile, activePat
                 depth={0}
                 onOpenFile={onOpenFile}
                 activePath={activePath}
+                onOpenInBrowser={onOpenInBrowser}
               />
             ))}
           </ul>

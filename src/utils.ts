@@ -79,6 +79,11 @@ export function revokeAttachment(attachment: Attachment): void {
   if (attachment.preview) URL.revokeObjectURL(attachment.preview);
 }
 
+/** 浏览器能直接渲染的静态文件，可以交给内置浏览器打开 */
+export function isBrowserOpenable(path: string): boolean {
+  return /\.(html?|xhtml)$/i.test(path);
+}
+
 /** 一句话摘要，用于侧栏预览 */
 export function summarize(text: string, attachments: Attachment[]): string {
   const body = text.replace(/\s+/g, " ").trim();

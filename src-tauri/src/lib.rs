@@ -51,6 +51,7 @@ pub fn run() {
             tools::shell::ws_run_command,
             tools::shell::ws_shell_label,
             agent::agent_run,
+            browser::browser_file_url,
             browser::browser_open,
             browser::browser_set_bounds,
             browser::browser_action,

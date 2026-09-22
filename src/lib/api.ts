@@ -535,6 +535,15 @@ export type BrowserBounds = {
 };
 
 /**
+ * 把工作区里的文件转成浏览视图能加载的 `file://` 地址。
+ * 路径由后端过一遍工作区沙箱，真正的转义（盘符、空格、中文）也在后端做。
+ */
+export async function browserFileUrl(workspace: string, path: string): Promise<string> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<string>("browser_file_url", { workspace, path });
+}
+
+/**
  * 用原生子 Webview 打开网页。
  * 不用 iframe 是因为目标站点返回 `X-Frame-Options` 时浏览器会拒绝渲染，
  * 面板只会一片空白。子 Webview 是顶层浏览上下文，不受该响应头限制。

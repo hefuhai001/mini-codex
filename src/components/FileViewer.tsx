@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { wsReadFile } from "../lib/api";
 import { highlightCode, languageFromPath } from "../lib/highlight";
-import { AlertIcon, LoaderIcon } from "./Icons";
+import { isBrowserOpenable } from "../utils";
+import { AlertIcon, GlobeIcon, LoaderIcon } from "./Icons";
 
 type State = {
   loading: boolean;
@@ -16,9 +17,12 @@ type State = {
 const FileViewer = memo(function FileViewer({
   workspace,
   path,
+  onOpenInBrowser,
 }: {
   workspace: string;
   path: string;
+  /** 把静态页交给内置浏览器渲染，传入时才显示对应按钮 */
+  onOpenInBrowser?: (path: string) => void;
 }) {
   const [state, setState] = useState<State>({ loading: true });
 
@@ -87,6 +91,17 @@ const FileViewer = memo(function FileViewer({
           {state.totalLines} 行
           {state.truncated && "（已截断）"}
         </span>
+        {onOpenInBrowser && isBrowserOpenable(path) && (
+          <button
+            type="button"
+            onClick={() => onOpenInBrowser(path)}
+            title="在内置浏览器中打开"
+            aria-label="在内置浏览器中打开"
+            className="grid size-6 shrink-0 place-items-center rounded-md text-dim transition hover:bg-elev hover:text-fg"
+          >
+            <GlobeIcon className="size-3.5" />
+          </button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
