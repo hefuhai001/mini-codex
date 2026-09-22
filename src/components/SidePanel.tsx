@@ -60,6 +60,17 @@ const MIN_MAIN_WIDTH = 360;
 const FALLBACK_LEFT_WIDTH = 212;
 
 /**
+ * 拖动分隔条时那条高亮线的纵向渐变遮罩。
+ * 两端 alpha 为 0、中间为 1，靠渐变而不是靠改宽度来实现「两头变细」。
+ */
+const DRAG_CORE_MASK = "linear-gradient(to bottom, transparent, #000 32%, #000 68%, transparent)";
+/**
+ * 辉光那层铺得更宽：它比实线多出上下各约 16% 的可见范围，
+ * 于是在实线已经淡到看不见的两头，剩下的正是一段发虚的模糊轮廓。
+ */
+const DRAG_GLOW_MASK = "linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent)";
+
+/**
  * 测量面板左侧被其它区域（会话栏）占用的宽度。
  * 面板前面紧邻的就是中间对话区 <main>，它的左边界正好等于左侧占用宽度；
  * 这样写能跟着 Sidebar 的宽度自动变化，而不是把 264 写死在上限公式里。
@@ -272,11 +283,34 @@ export default function SidePanel({
           dragging ? "select-none" : ""
         }`}
       >
+        {/* 未拖动时只是悬停提示：一条安静的细线 */}
         <span
+          aria-hidden
           className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${
-            dragging ? "bg-brand" : "bg-transparent group-hover:bg-line2"
+            dragging ? "bg-transparent" : "bg-transparent group-hover:bg-line2"
           }`}
         />
+
+        {/*
+          拖动时的高亮：不是一条等宽的实线，而是两层叠出来「中间实、两头虚」。
+          外层模糊成辉光，内层是 1px 的实线核心；两层各套一个纵向下淡上淡的渐变遮罩，
+          越接近上下两端 alpha 越低——视觉上就是既变细又发虚，中间保持清晰。
+        */}
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 transition-opacity duration-150 ${
+            dragging ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <span
+            className="absolute inset-y-0 left-1/2 w-[6px] -translate-x-1/2 bg-brand opacity-60 blur-[4px]"
+            style={{ maskImage: DRAG_GLOW_MASK, WebkitMaskImage: DRAG_GLOW_MASK }}
+          />
+          <span
+            className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-brand"
+            style={{ maskImage: DRAG_CORE_MASK, WebkitMaskImage: DRAG_CORE_MASK }}
+          />
+        </span>
       </div>
 
       {/* tab 栏 */}
