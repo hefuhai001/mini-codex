@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type SVGProps,
 } from "react";
+import BrowserPanel from "./BrowserPanel";
 import ChangesView from "./ChangesView";
 import FileBrowser from "./FileBrowser";
 import FileViewer from "./FileViewer";
@@ -16,12 +17,13 @@ import {
   DiffIcon,
   FileIcon,
   FilesIcon,
+  GlobeIcon,
   PlusIcon,
   TerminalIcon,
 } from "./Icons";
 import type { FileChange } from "../types";
 
-export type PanelTabKind = "changes" | "files" | "terminal" | "file";
+export type PanelTabKind = "changes" | "files" | "terminal" | "browser" | "file";
 
 export type PanelTab = {
   id: string;
@@ -37,6 +39,7 @@ const TAB_ICON: Record<PanelTabKind, IconComponent> = {
   changes: DiffIcon,
   files: FilesIcon,
   terminal: TerminalIcon,
+  browser: GlobeIcon,
   file: FileIcon,
 };
 
@@ -44,6 +47,7 @@ const MENU: { kind: PanelTabKind; label: string; desc: string }[] = [
   { kind: "files", label: "文件", desc: "浏览工作区目录树，点击文件查看内容" },
   { kind: "terminal", label: "终端", desc: "在工作区里执行命令并查看输出" },
   { kind: "changes", label: "改动", desc: "查看本次任务修改过的文件与逐行差异" },
+  { kind: "browser", label: "浏览器", desc: "在面板里打开网页，支持前后退与刷新" },
 ];
 
 const WIDTH_STORAGE_KEY = "codex.sidePanelWidth";
@@ -109,6 +113,8 @@ type Props = {
   onClose: (id: string) => void;
   onOpen: (kind: PanelTabKind, path?: string) => void;
   onCollapse: () => void;
+  /** 有弹窗浮层打开时为 true，浏览器视图要临时让位 */
+  obscured?: boolean;
   className?: string;
 };
 
@@ -122,6 +128,7 @@ export default function SidePanel({
   onClose,
   onOpen,
   onCollapse,
+  obscured = false,
   className = "",
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -373,6 +380,7 @@ export default function SidePanel({
               {activeTab.kind === "terminal" && (
                 <TerminalPanel workspace={workspace} shell={shell} />
               )}
+              {activeTab.kind === "browser" && <BrowserPanel obscured={obscured} />}
               {activeTab.kind === "file" && activeTab.path && (
                 <FileViewer workspace={workspace} path={activeTab.path} />
               )}

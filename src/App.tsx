@@ -25,6 +25,7 @@ const PANEL_TITLES: Record<PanelTabKind, string> = {
   changes: "改动",
   files: "文件",
   terminal: "终端",
+  browser: "浏览器",
   file: "文件",
 };
 
@@ -513,6 +514,7 @@ export default function App() {
           onClose={closePanelTab}
           onOpen={openPanelTab}
           onCollapse={() => setPanelOpen(false)}
+          obscured={settingsOpen}
           className="hidden lg:flex"
         />
       )}

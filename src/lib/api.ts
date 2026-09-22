@@ -521,6 +521,58 @@ export async function wsShellLabel(shell?: string): Promise<string> {
   return invoke<string>("ws_shell_label", { shell: shell ?? null });
 }
 
+/* ------------------------------ 内嵌浏览器 ------------------------------ */
+
+/**
+ * 面板里的浏览视图占位区域，单位是逻辑像素，
+ * 直接取 `getBoundingClientRect()` 即可（窗口无边框，客户区即整窗）。
+ */
+export type BrowserBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+/**
+ * 用原生子 Webview 打开网页。
+ * 不用 iframe 是因为目标站点返回 `X-Frame-Options` 时浏览器会拒绝渲染，
+ * 面板只会一片空白。子 Webview 是顶层浏览上下文，不受该响应头限制。
+ */
+export async function browserOpen(
+  label: string,
+  url: string,
+  bounds: BrowserBounds,
+): Promise<void> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  await invoke("browser_open", { label, url, ...bounds });
+}
+
+/** 跟随面板宽度与窗口尺寸调整浏览视图，视图不存在时后端会静默忽略 */
+export async function browserSetBounds(label: string, bounds: BrowserBounds): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke("browser_set_bounds", { label, ...bounds });
+}
+
+export async function browserAction(
+  label: string,
+  action: "back" | "forward" | "reload",
+): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke("browser_action", { label, action });
+}
+
+/** 原生视图永远盖在 HTML 之上，弹窗打开时要把它藏起来 */
+export async function browserSetVisible(label: string, visible: boolean): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke("browser_set_visible", { label, visible });
+}
+
+export async function browserClose(label: string): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke("browser_close", { label });
+}
+
 /* ------------------------------ 后端 ReAct Agent ------------------------------ */
 
 /**

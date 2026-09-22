@@ -7,8 +7,10 @@
 //! - `tools`：文件读写、搜索、命令执行等 Agent 工具（下分 fs / search / shell）
 //! - `agent`：后端 ReAct 循环与工作模式（agent / plan / readonly）
 //! - `mcp`：外部 MCP 服务客户端（Streamable HTTP / stdio），把远端工具接进 Agent
+//! - `browser`：右侧面板的内嵌浏览器（子 Webview，绕开 X-Frame-Options）
 
 mod agent;
+mod browser;
 mod llm;
 mod mcp;
 mod settings;
@@ -49,6 +51,11 @@ pub fn run() {
             tools::shell::ws_run_command,
             tools::shell::ws_shell_label,
             agent::agent_run,
+            browser::browser_open,
+            browser::browser_set_bounds,
+            browser::browser_action,
+            browser::browser_set_visible,
+            browser::browser_close,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
