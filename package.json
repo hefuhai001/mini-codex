@@ -9,7 +9,14 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "typecheck": "tsc --noEmit",
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "clean": "cargo clean --manifest-path src-tauri/Cargo.toml",
+    "clean:frontend": "node -e \"const fs=require('fs');for(const p of ['node_modules/.vite','dist'])fs.rmSync(p,{recursive:true,force:true})\"",
+    "clean:all": "cargo clean --manifest-path src-tauri/Cargo.toml && node -e \"const fs=require('fs');for(const p of ['node_modules/.vite','dist'])fs.rmSync(p,{recursive:true,force:true})\"",
+    "fresh": "cargo clean --manifest-path src-tauri/Cargo.toml && node -e \"const fs=require('fs');fs.rmSync('node_modules/.vite',{recursive:true,force:true})\" && tauri dev"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
