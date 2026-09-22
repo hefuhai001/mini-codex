@@ -395,6 +395,22 @@ export type ReadResult = {
   binary: boolean;
 };
 
+/**
+ * 可编辑文档。
+ * 编辑必须走 `ws_read_document`：`ws_read_file` 是给模型看的预览，
+ * 会截断行数、压掉超长行，拿它的结果保存会把文件截短。
+ */
+export type Document = {
+  path: string;
+  content: string;
+  editable: boolean;
+  /** 不可编辑的原因；可编辑时为空串 */
+  reason: string;
+  truncated: boolean;
+  /** 换行风格：crlf | lf */
+  eol: string;
+};
+
 /** 图片预览结果：内容以 data URL 返回，前端直接丢给 `<img src>` */
 export type ImageResult = {
   path: string;
@@ -455,6 +471,12 @@ export async function wsReadFile(
     offset: offset ?? null,
     limit: limit ?? null,
   });
+}
+
+/** 读取完整文档用于编辑；二进制与超大文件会标记为不可编辑 */
+export async function wsReadDocument(workspace: string, path: string): Promise<Document> {
+  if (!isDesktop()) throw new Error(NEEDS_DESKTOP);
+  return invoke<Document>("ws_read_document", { workspace, path });
 }
 
 /** 读取工作区内的图片用于预览；超过后端上限时返回错误 */

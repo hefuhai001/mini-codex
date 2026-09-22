@@ -11,6 +11,9 @@ use crate::workspace::{self, DEFAULT_READ_LINES, MAX_READ_LINES};
 /// 内容要以 base64 塞进 IPC 消息（体积膨胀约 1/3），超过就不如用系统浏览器看。
 pub const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 
+/// 可编辑文档的字符上限。超过就退化成只读预览，避免把整文件塞进 IPC 与编辑器。
+pub const MAX_EDIT_CHARS: usize = 400_000;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirEntry {
@@ -29,6 +32,23 @@ pub struct ReadResult {
     pub total_lines: usize,
     pub truncated: bool,
     pub binary: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Document {
+    pub path: String,
+    /// 完整文件内容。不可编辑时可能被截断（见 `truncated`）
+    pub content: String,
+    /// 是否允许编辑并保存：二进制与超大文件为 false
+    pub editable: bool,
+    /// 不可编辑的原因；可编辑时为空串
+    pub reason: String,
+    /// 内容是否被截断
+    pub truncated: bool,
+    /// 换行风格，`crlf` 或 `lf`。编辑器按它设置 lineSeparator，
+    /// 保存时才能原样写回，不会把整个文件的行尾都改掉
+    pub eol: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -163,6 +183,75 @@ pub(crate) fn read_file_sync(
         total_lines: total,
         truncated: end < total,
         binary: false,
+    })
+}
+
+/// 取第一处换行的写法，作为整个文件的换行风格。
+///
+/// 编辑器内部统一按 `\n` 工作（CodeMirror 的 `doc.toString()` 恒定用 `\n` 拼行），
+/// 前端拿这个值在保存时还原：`crlf` 就把所有换行改回 `\r\n`。
+/// 所以这里只需要判断「这个文件属于哪种风格」，第一处换行是最可靠的信号。
+fn detect_eol(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let Some(index) = bytes.iter().position(|byte| *byte == b'\n') else {
+        // 整个文件没有换行符，用哪个都一样
+        return "lf".to_string();
+    };
+    if index > 0 && bytes[index - 1] == b'\r' {
+        "crlf".to_string()
+    } else {
+        "lf".to_string()
+    }
+}
+
+/// 读取用于编辑的完整文档。
+///
+/// 和 `read_file_sync` 的区别很关键：那个是给模型看的预览，会截断到固定行数、
+/// 压掉超长行；拿它的结果去保存会把文件截短。编辑必须走这条完整读取。
+pub(crate) fn read_document_sync(workspace: &str, path: &str) -> Result<Document, String> {
+    let root = workspace::canonical_root(workspace)?;
+    let full = workspace::resolve(&root, path)?;
+    let relative = workspace::to_relative(&root, &full);
+
+    let meta = std::fs::metadata(&full).map_err(|e| format!("{relative} 读取失败：{e}"))?;
+    if meta.is_dir() {
+        return Err(format!("{relative} 是目录"));
+    }
+
+    let bytes = std::fs::read(&full).map_err(|e| format!("{relative} 读取失败：{e}"))?;
+    if workspace::looks_binary(&bytes) {
+        return Ok(Document {
+            path: relative,
+            content: String::new(),
+            editable: false,
+            reason: "这是二进制文件，无法以文本方式编辑".to_string(),
+            truncated: false,
+            eol: "lf".to_string(),
+        });
+    }
+
+    let text = decode_bytes(&bytes);
+    let eol = detect_eol(&text);
+    let chars = text.chars().count();
+
+    if chars > MAX_EDIT_CHARS {
+        return Ok(Document {
+            path: relative,
+            content: clamp(&text, MAX_EDIT_CHARS),
+            editable: false,
+            reason: format!("文件有 {chars} 个字符，超过 {MAX_EDIT_CHARS} 的编辑上限，只做只读预览"),
+            truncated: true,
+            eol,
+        });
+    }
+
+    Ok(Document {
+        path: relative,
+        content: text,
+        editable: true,
+        reason: String::new(),
+        truncated: false,
+        eol,
     })
 }
 
@@ -338,6 +427,11 @@ pub async fn ws_read_file(
 }
 
 #[tauri::command]
+pub async fn ws_read_document(workspace: String, path: String) -> Result<Document, String> {
+    blocking(move || read_document_sync(&workspace, &path)).await
+}
+
+#[tauri::command]
 pub async fn ws_read_image(workspace: String, path: String) -> Result<ImageResult, String> {
     blocking(move || read_image_sync(&workspace, &path)).await
 }
@@ -393,6 +487,41 @@ mod tests {
         // 没有扩展名，或者点号在目录名里
         assert_eq!(image_mime("Makefile"), None);
         assert_eq!(image_mime("some.dir/file"), None);
+    }
+
+    #[test]
+    fn picks_line_ending_from_the_first_break() {
+        assert_eq!(detect_eol("a\nb\n"), "lf");
+        assert_eq!(detect_eol("a\r\nb\r\n"), "crlf");
+        // 和 CodeMirror 的 detectLineBreak 一样看第一处换行，两边必须一致
+        assert_eq!(detect_eol("a\r\nb\nc"), "crlf");
+        assert_eq!(detect_eol("a\nb\r\nc"), "lf");
+        // 没有换行符时取哪个都一样
+        assert_eq!(detect_eol("single line"), "lf");
+    }
+
+    #[test]
+    fn reads_the_whole_document_for_editing() {
+        let dir = std::env::temp_dir().join(format!("mini-codex-doc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = "first\r\nsecond";
+        std::fs::write(dir.join("a.txt"), body).unwrap();
+
+        let doc = read_document_sync(dir.to_str().unwrap(), "a.txt").unwrap();
+        assert!(doc.editable);
+        assert_eq!(doc.eol, "crlf");
+        // 编辑通道不能像 read_file 那样截断或压行，否则保存会把文件改短
+        assert_eq!(doc.content, body);
+        assert!(!doc.truncated);
+        assert!(doc.reason.is_empty());
+
+        // 二进制文件只读，并给出原因
+        std::fs::write(dir.join("bin.dat"), [0u8, 1, 2]).unwrap();
+        let binary = read_document_sync(dir.to_str().unwrap(), "bin.dat").unwrap();
+        assert!(!binary.editable);
+        assert!(!binary.reason.is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

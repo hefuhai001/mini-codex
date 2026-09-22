@@ -50,14 +50,17 @@ Codex 的 `AGENTS.md`、Claude Code 的 `CLAUDE.md` 是刚需——团队约定�
 
 ## P1：体验与能力的显著差距
 
-### 5. 编辑器闭环（现在只能看不能改）
+### 5. 编辑器闭环（部分完成）
 
-右侧面板有 `FileViewer` 但**不能编辑、不能应用 diff**。
+右侧面板的 `FileViewer` 已经能编辑：CodeMirror 6 + `Ctrl/Cmd + S` 保存，
+语法高亮按需加载语言包，换行风格按文件保留，未保存状态在标签上可见、关闭前会拦截。
+还没做的：
 
-- 真正的代码编辑器（CodeMirror 6 / Monaco）
+- ✅ 真正的代码编辑器（CodeMirror 6）
 - 变更的逐 hunk **接受 / 拒绝 / 回滚**
 - Checkpoint / Rewind：回到任意历史步骤恢复文件状态（Claude Code 的杀手锏）
 - 内联 diff 应用
+- 手工保存的改动目前不进「改动」面板（那里只汇总 Agent 工具产生的改动）
 
 ### 6. 规划与任务编排
 

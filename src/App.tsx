@@ -300,9 +300,37 @@ export default function App() {
     [panelTabs],
   );
 
-  const closePanelTab = useCallback((id: string) => {
-    setPanelTabs((prev) => prev.filter((tab) => tab.id !== id));
+  /** 有未保存修改的文件（按工作区相对路径记录） */
+  const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(() => new Set());
+
+  const markFileDirty = useCallback((path: string, dirty: boolean) => {
+    setDirtyFiles((prev) => {
+      if (dirty === prev.has(path)) return prev; // 状态没变就别制造新渲染
+      const next = new Set(prev);
+      if (dirty) next.add(path);
+      else next.delete(path);
+      return next;
+    });
   }, []);
+
+  const closePanelTab = useCallback(
+    (id: string) => {
+      const tab = panelTabs.find((item) => item.id === id);
+      // 关掉编辑器会把没落盘的修改一起丢掉，问一句再走
+      if (tab?.path && dirtyFiles.has(tab.path)) {
+        let discard = true;
+        try {
+          discard = window.confirm(`「${tab.title}」还有未保存的修改，确定关闭吗？`);
+        } catch {
+          // 拿不到确认能力时不要把人锁死在这里
+          discard = true;
+        }
+        if (!discard) return;
+      }
+      setPanelTabs((prev) => prev.filter((item) => item.id !== id));
+    },
+    [panelTabs, dirtyFiles],
+  );
 
   /**
    * 把工作区里的文件丢给浏览视图打开（文件树 / 文件查看器的快捷入口）。
@@ -543,6 +571,8 @@ export default function App() {
           obscured={settingsOpen}
           browserRequest={browserRequest}
           onOpenInBrowser={openInBrowser}
+          onFileDirtyChange={markFileDirty}
+          dirtyPaths={dirtyFiles}
           className="hidden lg:flex"
         />
       )}

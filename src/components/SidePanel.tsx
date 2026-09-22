@@ -119,6 +119,10 @@ type Props = {
   browserRequest?: { id: number; url: string } | null;
   /** 把工作区内的文件交给浏览器打开 */
   onOpenInBrowser?: (path: string) => void;
+  /** 文件查看器里有未保存修改时上报，供关闭标签前拦一道 */
+  onFileDirtyChange?: (path: string, dirty: boolean) => void;
+  /** 有未保存修改的文件路径，用于在标签上点一个小圆点 */
+  dirtyPaths?: ReadonlySet<string>;
   className?: string;
 };
 
@@ -135,6 +139,8 @@ export default function SidePanel({
   obscured = false,
   browserRequest = null,
   onOpenInBrowser,
+  onFileDirtyChange,
+  dirtyPaths,
   className = "",
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -303,6 +309,12 @@ export default function SidePanel({
                   <Icon className="size-3.5 shrink-0" />
                   <span className="max-w-[110px] truncate text-[11.5px]">{tab.title}</span>
                 </button>
+                {tab.kind === "file" && tab.path && dirtyPaths?.has(tab.path) && (
+                  <span
+                    title="有未保存的修改"
+                    className="size-1.5 shrink-0 rounded-full bg-brand"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onClose(tab.id)}
@@ -395,6 +407,7 @@ export default function SidePanel({
                   workspace={workspace}
                   path={activeTab.path}
                   onOpenInBrowser={onOpenInBrowser}
+                  onDirtyChange={onFileDirtyChange}
                 />
               )}
             </>

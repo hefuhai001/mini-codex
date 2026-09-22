@@ -323,6 +323,15 @@ export function UserIcon(props: IconProps) {
   );
 }
 
+export function SaveIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
+      <path d="M8.5 4v5h6.5V4M8.5 20v-5.5h7V20" />
+    </svg>
+  );
+}
+
 export function GlobeIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>

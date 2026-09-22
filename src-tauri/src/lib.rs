@@ -45,6 +45,7 @@ pub fn run() {
             tools::fs::ws_list_dir,
             tools::fs::ws_read_file,
             tools::fs::ws_read_image,
+            tools::fs::ws_read_document,
             tools::fs::ws_write_file,
             tools::fs::ws_edit_file,
             tools::search::ws_search_files,
